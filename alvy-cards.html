@@ -1,0 +1,485 @@
+<meta charset="utf-8">
+<title>Alvy Card Explorations</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="tessera/tokens.css">
+<link rel="stylesheet" href="tessera/bundle.css">
+<style>
+  /* Layout: use-case tabs; two live chat panes side by side (A card, B custom Alvy bubble + poll), each with a global view, 1:1 threads and one composer. Tessera tokens only. */
+  :root { --alvy-grad: linear-gradient(135deg, var(--blue-700), var(--purple-500)); }
+  html, body { background: var(--bg-surface); }
+  body { margin: 0; font-family: var(--font-sans, Roboto, system-ui, sans-serif); color: var(--text-body); -webkit-font-smoothing: antialiased; }
+  .page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+          padding-block: 24px 48px; max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .page > h1 { margin: 0; color: var(--text-primary); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 400px)); gap: 32px; justify-content: start; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .col-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-primary); }
+  .pane { border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); overflow: hidden; display: flex; flex-direction: column; height: 760px; background: var(--bg-surface); }
+  .log { flex: 1; min-height: 0; overflow: auto; background: var(--bg-muted); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; }
+  .item[hidden] { display: none; }
+  .stackv { display: flex; flex-direction: column; gap: 14px; }
+  .sys { display: flex; align-items: center; gap: 6px; color: var(--text-subtle); justify-content: center; text-align: center; }
+  .sent { align-self: flex-end; }
+  .alvy-mark { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--alvy-grad); flex: none; }
+  .urg { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .urg[data-hot="true"] { color: var(--error-emphasis); }
+  .grow { flex: 1; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .muted { color: var(--text-subtle); }
+  .ok { color: var(--success-strong); } .bad { color: var(--error-emphasis); }
+  .idlink { all: unset; cursor: pointer; color: var(--interactive-link); }
+  .idlink:hover { text-decoration: underline; }
+  .idlink:focus-visible { box-shadow: var(--focus-ring); border-radius: 4px; }
+
+  /* evidence */
+  .clip { position: relative; background: #000; }
+  .clip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .playbtn { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer; background: rgba(9, 9, 11, .72); display: grid; place-items: center; }
+  .playbtn:hover { background: rgba(9, 9, 11, .86); }
+  .playbtn:focus-visible { box-shadow: var(--focus-ring); }
+  .playbtn svg { width: 18px; height: 18px; margin-left: 3px; fill: #fff; }
+  .clip .stop { position: absolute; right: 8px; bottom: 8px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-subtle); }
+  .zoom { position: relative; border: 0; padding: 0; background: var(--bg-elevated); cursor: zoom-in; display: block; }
+  .zoom img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .zoom .tag { position: absolute; left: 6px; top: 6px; }
+
+  /* detail rows (shared) */
+  .r { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
+  .r + .r { border-top: 1px solid var(--border-subtle); }
+  .r .ic { width: 24px; height: 24px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; }
+  .r .ic.ok { background: var(--success-surface); color: var(--success-strong); } .r .ic.bad { background: var(--error-surface); color: var(--error-emphasis); }
+  .r .tx { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .r .tx .l { color: var(--text-primary); } .r .tx .v { color: var(--text-secondary); }
+  .r .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+  .r.sel { background: var(--bg-accent); margin: 0 -12px; padding: 4px 12px; }
+  .r.decided .tx .l { color: var(--text-subtle); }
+  .rbtn { all: unset; display: contents; cursor: pointer; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+  .kv + .kv { border-top: 1px solid var(--border-subtle); }
+  .kv .k { color: var(--text-secondary); } .kv .val { color: var(--text-primary); text-align: right; }
+  .confirm { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+
+  /* ---------- A · card ---------- */
+  .acard { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-base);
+           display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .acard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--alvy-grad); }
+  .acard.done { box-shadow: none; } .acard.done::before { opacity: .3; }
+  .ah { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; color: var(--text-secondary); }
+  .acard .ts-chat-bubble__quote { margin: 8px 12px 0; }
+  .asub { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .asub .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .asub .ask { color: var(--text-primary); margin: 0; }
+  .meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--text-secondary); }
+  .hov { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 12px; cursor: pointer; color: var(--text-primary);
+         border-top: 1px solid var(--border-subtle); transition: background var(--duration-fast) var(--ease-out); }
+  .hov:hover { background: var(--bg-muted); }
+  .hov:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .hov[aria-expanded="true"] { background: var(--bg-muted); }
+  .hov, .bb-hov, .bb-tog { font-family: inherit; font-size: 12px; line-height: 18px; }
+  .hovrow { display: flex; align-items: center; border-top: 1px solid var(--border-subtle); padding-right: 8px; }
+  .hovrow .hov { border-top: 0; flex: 1; }
+  .bb-tog { all: unset; box-sizing: border-box; flex: 1; cursor: pointer; padding: 4px 0; border-radius: var(--radius-md); }
+  .bb-tog:hover { color: var(--text-primary); }
+  .bb-tog:focus-visible { box-shadow: var(--focus-ring); }
+  .details { display: flex; flex-direction: column; padding: 2px 12px 8px; }
+  .bar { display: flex; gap: 8px; padding: 10px 12px 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--border-subtle); }
+  .status { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+
+  /* ---------- B · custom Alvy bubble + poll (Tessera colours and poll rows as the base) ---------- */
+  .bb { display: flex; flex-direction: column; gap: 4px; }
+  .bb-h { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+  .bb-h .n { color: var(--text-primary); }
+  .bb-card { display: flex; flex-direction: column; border-radius: var(--radius-xl); overflow: hidden; }
+  .bb-body { background: var(--alvy-grad); color: #fff; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .bb-q { background: rgba(0, 0, 0, .22); border-radius: var(--radius-lg); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .bb-q .a { font-size: 14px; line-height: 18px; font-weight: 500; } .bb-q .b { font-size: 12px; line-height: 16px; opacity: .85; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .bb-who { display: flex; align-items: center; gap: 6px; }
+  .bb-who .idlink { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+  .bb-who .rs { opacity: .85; }
+  .bb-body .clip, .bb-body .pair { border-radius: var(--radius-md); overflow: hidden; }
+  .bb-body .pair { background: rgba(255, 255, 255, .25); }
+  .bb-hov { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius-md); cursor: pointer; }
+  .bb-hov:hover, .bb-hov[aria-expanded="true"] { background: rgba(255, 255, 255, .14); }
+  .bb-hov:focus-visible { box-shadow: 0 0 0 2px #fff; }
+  .bb-body .r .tx .l, .bb-body .r .tx .v, .bb-body .r .tm, .bb-body .kv .k, .bb-body .kv .val, .bb-body .r.decided .tx .l { color: inherit; }
+  .bb-body .r .tx .v, .bb-body .r .tm, .bb-body .kv .k { opacity: .8; }
+  .bb-body .r + .r, .bb-body .kv + .kv { border-top-color: rgba(255, 255, 255, .2); }
+  .bb-body .r .ic, .bb-body .r .ic.ok, .bb-body .r .ic.bad { background: rgba(255, 255, 255, .18); color: inherit; }
+  .bb-body .r.sel { background: rgba(255, 255, 255, .14); margin: 0 -6px; padding: 4px 6px; border-radius: 6px; }
+  .bb-body .urg, .bb-body .urg[data-hot="true"] { color: inherit; }
+  .bb-body .urg[data-hot="true"] { font-weight: 500; }
+  .bb-opts { display: flex; flex-direction: column; }
+  .bb-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 10px 12px; cursor: pointer;
+            background: var(--bg-accent); color: var(--text-on-secondary-color); border: 1px solid var(--border-accent-subtle); border-top: 0;
+            font-size: 14px; line-height: 20px; font-weight: 500; transition: background var(--duration-fast) var(--ease-out); }
+  .bb-opt:hover { background: var(--bg-accent-elevated); }
+  .bb-opt:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .bb-opt.danger { color: var(--error-emphasis); }
+  .bb-opt:last-child { border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+  .bb-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: var(--bg-surface);
+               border: 1px solid var(--border-subtle); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); color: var(--text-secondary); }
+  .bb-pick { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-top: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+  .viewer { position: fixed; inset: 0; background: var(--bg-overlay-primary); display: grid; place-items: center; z-index: 1000; padding: 16px; }
+  .viewer > * { width: min(720px, 100%); height: min(560px, 90vh); }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .gallery figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
+</style>
+
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="tessera/bundle.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, createContext, useContext } = React;
+const { Tabs, TabList, Tab, Button, IconButton, Icon, Chip, Avatar, Checkbox, Modal, Tooltip, DocumentViewer, ChatBubble, ChatInput, ChatHeader } = window.TesseraDS;
+const M = 'media/';
+
+/* ---------- candidates (sample photos: Unsplash License; IDs are fake samples) ---------- */
+const C = {
+  C15809: 'phone1', C15814: 'two1', C15826: 'phone4', C15833: 'two2', C15803: 'phone3', C15817: 'smile', C15828: 'table',
+  C15812: 'smile', C15806: 'desk', C15824: 'two2', C15810: 'phone3', C15821: 'table', C15819: 'two1',
+  C15807: 'phone3', C15815: 'table', C15830: 'desk', C15820: 'phone1', C15822: 'phone4',
+};
+const av = who => `${M}av-${C[who]}.jpg`;
+
+/* ---------- time ---------- */
+function useTick() { const [, set] = useState(0); useEffect(() => { const t = setInterval(() => set(x => x + 1), 1000); return () => clearInterval(t); }, []); }
+function useElapsed() { const start = useRef(Date.now()); useTick(); return Math.floor((Date.now() - start.current) / 1000); }
+const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+
+/* ---------- pane: global view + 1:1 threads, one composer ---------- */
+const UI = createContext(null);
+function Pane({ items, history = {} }) {
+  const [thread, setThread] = useState(null); const [reply, setReply] = useState(null); const [sent, setSent] = useState([]); const log = useRef(null);
+  const ui = { thread, openThread: setThread, reply: setReply, send: (to, text, quote) => setSent(s => [...s, { to, text, quote }]) };
+  useEffect(() => { if (log.current && sent.length) log.current.scrollTop = log.current.scrollHeight; }, [sent.length]);
+  useEffect(() => { if (log.current) log.current.scrollTop = 0; }, [thread]);
+  const to = thread || (reply && reply.to);
+  return (<UI.Provider value={ui}><div className="pane">
+    {thread ? <ChatHeader size="sm" title={thread} avatar={av(thread)} onBack={() => setThread(null)} backLabel="Back to all candidates" />
+            : <ChatHeader size="sm" title="All candidates" icon={<Icon name="users" size={16} />} />}
+    <div className="log" ref={log}>
+      {thread && (history[thread] || []).map((h, i) => h.from === 'cand'
+        ? <ChatBubble key={'h' + i} author={thread} avatar={av(thread)} time={h.time}>{h.text}</ChatBubble>
+        : <div key={'h' + i} className="sys p3"><span className="alvy-mark"><Icon name="sparkle-solid" size={9} /></span>{h.text}<span className="p4">{h.time}</span></div>)}
+      {items.map(it => <div key={it.key} className="item" hidden={!!thread && it.who !== '*' && it.who !== thread}>{it.el}</div>)}
+      {sent.filter(m => !thread || m.to === thread).map((m, i) => <div key={i} className="sent"><ChatBubble from="sent" time="now" status="delivered"
+        reply={m.quote ? { author: m.quote.author, text: m.quote.text } : undefined}>{m.text}</ChatBubble></div>)}
+    </div>
+    <ChatInput placeholder={to ? `Message ${to}` : 'Message all candidates'} label={to ? `Message ${to}` : 'Message all candidates'}
+      reply={reply ? { from: 'received', author: reply.author, time: reply.time, text: reply.text } : undefined} onReplyDismiss={() => setReply(null)}
+      onSend={({ text }) => { ui.send(to, text, reply ? { author: reply.author, text: reply.text } : null); setReply(null); }} />
+  </div></UI.Provider>);
+}
+
+/* ---------- shared pieces ---------- */
+const Tip = ({ label, children }) => <Tooltip content={label}>{children}</Tooltip>;
+const AlvyMark = () => <span className="alvy-mark" aria-hidden="true"><Icon name="sparkle-solid" size={10} /></span>;
+const Urg = ({ u }) => !u ? null : <span className="urg p3" data-hot={u.mode === 'left' ? u.s < 60 : u.s > 60}><Icon name="clock" size={12} />{`${u.mode === 'left' ? 'Closes in' : 'Waiting'} ${mmss(u.s)}`}</span>;
+const PlayIcon = () => <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>;
+function Clip({ it }) {
+  const [play, setPlay] = useState(false);
+  useEffect(() => setPlay(false), [it.still]);
+  return (<div className="clip">
+    <img src={play && it.clip ? it.clip : it.still} alt={it.alt} />
+    {it.clip && !play && <Tip label="Play clip"><button className="playbtn" onClick={() => setPlay(true)} aria-label={`Play clip: ${it.label} at ${it.time}`}><PlayIcon /></button></Tip>}
+    {it.clip && play && <span className="stop"><Tip label="Stop clip"><IconButton variant="overlay" icon="pause" aria-label="Stop clip" onClick={() => setPlay(false)} /></Tip></span>}
+  </div>);
+}
+function Pair({ who, left, right }) {
+  const [z, setZ] = useState(null);
+  return (<><div className="pair">{[left, right].map(p => <button key={p.label} className="zoom" onClick={() => setZ(p)} aria-label={`Open ${p.label} photo of ${who}`}>
+      <img src={p.src} alt="" /><span className="tag"><Chip color="gray">{p.label}</Chip></span></button>)}</div>
+    {z && <div className="viewer" role="dialog" aria-label={`${who} · ${z.label}`}><DocumentViewer fileName={`${who} · ${z.label}`} onClose={() => setZ(null)} defaultFit="width"><img src={z.src} alt={`${z.label} photo of ${who}`} style={{ width: 640 }} /></DocumentViewer></div>}</>);
+}
+const Evidence = ({ s }) => s.evidence?.kind === 'clips' ? <Clip it={s.evidence.items[s.sel ?? 0]} />
+  : s.evidence?.kind === 'pair' ? <Pair who={s.who} left={s.evidence.left} right={s.evidence.right} /> : null;
+const StatusIcon = ({ d }) => d.auto ? null : <span className="ok"><Icon name="circle-check" size={12} /></span>;
+const detailsOf = (s, ro) => typeof s.details === 'function' ? s.details(ro) : s.details;
+
+/* ---------- A · card ---------- */
+function CardA({ s }) {
+  const ui = useContext(UI); const [open, setOpen] = useState(false); const done = !!s.done;
+  useEffect(() => setOpen(false), [done]);
+  const quote = s.quote && <blockquote className="ts-chat-bubble__quote"><div className="ts-chat-bubble__quote-text"><span className="ts-chat-bubble__quote-author">{s.quote.author}</span><span className="ts-chat-bubble__quote-body">{s.quote.text}</span></div></blockquote>;
+  return (<article className={'acard' + (done ? ' done' : '')} aria-label={`${s.ask} ${s.who}`}>
+    <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="p4">{s.time}</span><span className="grow" />{!done && <Urg u={s.urgency} />}</div>
+    {quote}
+    <div className="asub">
+      <Avatar size="sm" src={av(s.who)} name={s.who} />
+      <div className="t"><h3 className="l1 ask">{s.ask}</h3>
+        <div className="meta p3"><Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>{s.reason && <span>· {s.reason}</span>}</div></div>
+    </div>
+    {(!done || open) && <Evidence s={s} />}
+    {!done && s.summary && <button className="hov p3" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+    {done && <div className="hovrow"><button className="hov p3" aria-expanded={open} onClick={() => setOpen(o => !o)}><span className="status"><StatusIcon d={s.done} />{s.done.text}</span></button>
+      {s.done.undo && <Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button>}</div>}
+    {open && s.details && <div className="details">{detailsOf(s, done)}</div>}
+    {!done && (s.confirm || s.choices?.length > 0) && <div className="bar">{s.confirm || s.choices.map(c =>
+      <Button key={c.value} variant={c.kind === 'destructive' ? 'primary' : c.kind || 'secondary-gray'} destructive={c.kind === 'destructive'} onClick={() => s.onChoose(c.value)}>{c.label}</Button>)}
+      {!s.confirm && s.replyable && <><span className="grow" /><Button variant="tertiary-color" leadingIcon={<Icon name="message" />} onClick={() => ui.reply({ to: s.who, author: s.quote.author, text: s.quote.text, time: s.time })}>Reply</Button></>}</div>}
+  </article>);
+}
+
+/* ---------- B · custom Alvy bubble + poll ---------- */
+function BubbleB({ s }) {
+  const ui = useContext(UI); const [open, setOpen] = useState(false); const done = !!s.done;
+  useEffect(() => setOpen(false), [done]);
+  const opts = s.confirmOpts || (s.choices || []).map(c => ({ ...c, onClick: () => s.onChoose(c.value) }));
+  const allOpts = !done && !s.pick ? [...opts, ...(s.replyable && !s.confirmOpts ? [{ value: 'reply', label: 'Reply', icon: 'message', onClick: () => ui.reply({ to: s.who, author: s.quote.author, text: s.quote.text, time: s.time }) }] : [])] : [];
+  return (<div className="bb">
+    <div className="bb-h"><AlvyMark /><span className="l2 n">Alvy (AI)</span><span className="p4">{s.time}</span></div>
+    <div className="bb-card">
+      <div className="bb-body">
+        {s.quote && <div className="bb-q"><span className="a">{s.quote.author}</span><span className="b">{s.quote.text}</span></div>}
+        <div className="bb-who p3"><Avatar size="2xs" src={av(s.who)} name={s.who} /><Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>{s.reason && <span className="rs">· {s.reason}</span>}<span className="grow" />{!done && <Urg u={s.urgency} />}</div>
+        {(!done || open) && <Evidence s={s} />}
+        <span className="l1">{s.ask}</span>
+        {!done && s.summary && <button className="bb-hov p3" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+        {open && s.details && <div>{detailsOf(s, done)}</div>}
+      </div>
+      {s.pick && !done && <div className="bb-pick">{s.pick}</div>}
+      {allOpts.length > 0 && <div className="bb-opts" role="group" aria-label={s.ask}>{allOpts.map(o =>
+        <button key={o.value} className={'bb-opt' + (o.kind === 'destructive' ? ' danger' : '')} onClick={o.onClick}>{o.icon && <Icon name={o.icon} size={16} />}{o.label}</button>)}</div>}
+      {done && <div className="bb-status p3"><button className="bb-tog" aria-expanded={open} onClick={() => setOpen(o => !o)}><span className="status"><StatusIcon d={s.done} />{s.done.text}</span></button>
+          {s.done.undo && <Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button>}</div>}
+    </div>
+  </div>);
+}
+const View = ({ v, s }) => v === 'A' ? <CardA s={s} /> : <BubbleB s={s} />;
+
+/* confirm for an irreversible action: actions only */
+function confirmFor(v, label, onYes, onNo) {
+  return v === 'A'
+    ? { confirm: <div className="row"><Button variant="secondary-gray" onClick={onNo}>Cancel</Button><Button destructive onClick={onYes}>{label}</Button></div> }
+    : { confirmOpts: [{ value: 'cancel', label: 'Cancel', onClick: onNo }, { value: 'yes', label, kind: 'destructive', onClick: onYes }] };
+}
+
+/* =========================================================
+   1. Suspension requests (FR-06): detections and the incident behind them
+   ========================================================= */
+const SUS = {
+  phone: { who: 'C15809', time: '4:31 AM', wait0: 0, reason: '3rd phone · SOP limit', ev: 'sus-phone', label: 'Phone', times: ['4:12', '4:20', '4:31'], icon: 'phone', sum: '3 detections in 19 min',
+    vals: ['Alvy assisted', 'Alvy warned · Incident 14', 'Incident 15'] },
+  people: { who: 'C15814', time: '10:46 AM', wait0: 130, reason: '3rd second person · SOP limit', ev: 'sus-two', label: 'Second person', times: ['10:21', '10:38', '10:46'], icon: 'user-group', sum: '3 detections · secondary camera',
+    vals: ['Alvy assisted', 'Alvy warned · Incident 6', 'Incident 7'] },
+  tab: { who: 'C15826', time: '11:12 AM', wait0: 20, reason: '4th tab switch · SOP limit', screens: true, label: 'Other tab', times: ['10:40', '10:52', '11:03', '11:12'], icon: 'arrow-up-right', sum: '4 tab switches · longest 9 s',
+    vals: ['3 s · Alvy assisted', '5 s · Alvy assisted', '7 s · Alvy warned · Incident 9', '9 s · Incident 11'] },
+  idv: { who: 'C15833', time: '12:05 PM', wait0: 5, reason: '3rd failed ID check · SOP limit', idv: true, label: 'ID check', times: ['11:20', '11:44', '12:05'], icon: 'user-tag', sum: '41% face match',
+    vals: ['58% match · Alvy asked to retry', '52% match · Alvy warned · Incident 3', '41% match · Incident 4'] },
+};
+const ORD = ['1st', '2nd', '3rd', '4th'];
+function useSuspend(k, v) {
+  const d = SUS[k]; const t = useElapsed(); const [st, setSt] = useState('open'); const [sel, setSel] = useState(null);
+  const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
+  const cur = sel ?? d.times.length - 1;
+  const details = () => d.times.map((tm, i) => <div key={i} className={'r' + (items && i === cur ? ' sel' : '')}>
+    {items ? <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${d.label} at ${tm}`}><Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} /></button>
+      : <Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} bad />}</div>);
+  return {
+    who: d.who, time: d.time, ask: 'Suspend this candidate?', reason: d.reason, urgency: st === 'open' || st === 'confirm' ? { mode: 'wait', s: d.wait0 + t } : null,
+    evidence: d.idv ? { kind: 'pair', left: { label: 'ID on file', src: `${M}id-two2.jpg` }, right: { label: 'Now', src: `${M}live-table.jpg` } } : { kind: 'clips', items },
+    sel: cur, summary: d.sum, details,
+    choices: [{ value: 'suspend', label: 'Suspend', kind: 'destructive' }, { value: 'decline', label: 'Decline' }],
+    onChoose: c => setSt(c === 'suspend' ? 'confirm' : 'declined'),
+    ...(st === 'confirm' ? confirmFor(v, 'Confirm suspension', () => setSt('suspended'), () => setSt('open')) : {}),
+    done: st === 'suspended' ? { text: 'Suspended by you' } : st === 'declined' ? { text: 'Declined by you', undo: () => setSt('open') } : null,
+  };
+}
+const Row = ({ icon, l, v, tm, bad }) => <><span className={'ic' + (bad ? ' bad' : '')}><Icon name={icon} size={12} /></span><span className="tx"><span className="l2 l">{l}</span>{v && <span className="p3 v">{v}</span>}</span>{tm && <span className="p4 tm">{tm}</span>}</>;
+const Suspension = ({ k, v }) => <View v={v} s={useSuspend(k, v)} />;
+
+/* =========================================================
+   2. Incidents (FR-13, FR-16): one candidate, 6-minute window; new events keep arriving (Alvy adds them).
+      Alvy has already assisted or warned; the proctor acknowledges (confirms a violation) or dismisses each event or all.
+   ========================================================= */
+const INC = {
+  mixed: { who: 'C15803', n: 12, time: '9:31 AM', left0: 100, arrive: 10,
+    ev: [{ id: 'a', icon: 'arrow-up-right', label: 'Window focus lost', v: '6 s · Alvy assisted', time: '9:31', still: `${M}scr-5.jpg` },
+         { id: 'b', icon: 'eye-closed-regular', label: 'Face not visible', v: '4 s · Alvy warned', time: '9:33', still: `${M}inc-face.jpg`, clip: `${M}inc-face.webp` },
+         { id: 'c', icon: 'microphone', label: 'Speech detected', v: '2 s', time: '9:35', still: `${M}inc-speech.jpg`, clip: `${M}inc-speech.webp` }],
+    late: { id: 'd', icon: 'microphone', label: 'Speech detected', v: '5 s', time: '9:36', still: `${M}inc-speech.jpg`, clip: `${M}inc-speech.webp` } },
+  single: { who: 'C15817', n: 4, time: '9:40 AM', left0: 250, arrive: 18,
+    ev: [{ id: 'a', icon: 'microphone', label: 'Speech detected', v: '5 s · Alvy assisted', time: '9:40', still: `${M}inc-single.jpg`, clip: `${M}inc-single.webp` }],
+    late: { id: 'b', icon: 'arrow-up-right', label: 'Window focus lost', v: '3 s', time: '9:41', still: `${M}scr-2.jpg` } },
+  closing: { who: 'C15828', n: 8, time: '9:42 AM', left0: 25,
+    ev: [{ id: 'a', icon: 'eye-closed-regular', label: 'Face not visible', v: '8 s · Alvy assisted', time: '9:42', still: `${M}inc-book.jpg`, clip: `${M}inc-book.webp` }] },
+};
+function useIncident(k) {
+  const d = INC[k]; const t = useElapsed(); const [dec, setDec] = useState({}); const [sel, setSel] = useState(0); const [closed, setClosed] = useState(false);
+  const left = d.left0 - t; const evs = d.late && t >= d.arrive && (left > 0 || t >= d.arrive) && d.left0 > d.arrive ? [...d.ev, d.late] : d.ev;
+  useEffect(() => { if (left <= 0 && !closed) setClosed(true); }, [left, closed]);
+  const pending = evs.filter(e => !dec[e.id]); const allDone = pending.length === 0;
+  const isNew = d.late && t >= d.arrive && t < d.arrive + 8;
+  const setAll = v => setDec(x => Object.fromEntries(evs.map(e => [e.id, x[e.id] || v])));
+  const acks = evs.filter(e => dec[e.id] === 'ack').length, dis = evs.filter(e => dec[e.id] === 'dismiss').length;
+  const details = ro => evs.map((e, i) => (<div key={e.id} className={'r' + (i === sel ? ' sel' : '') + (dec[e.id] ? ' decided' : '')}>
+    <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dec[e.id] ? (dec[e.id] === 'ack' ? 'Acknowledged' : 'Dismissed') : e.v} tm={e.time} /></button>
+    {!ro && !closed && (dec[e.id] ? <Button variant="tertiary-color" onClick={() => setDec(x => ({ ...x, [e.id]: undefined }))}>Undo</Button>
+      : <><Tip label="Acknowledge"><IconButton icon="check" aria-label={`Acknowledge ${e.label} at ${e.time}`} onClick={() => setDec(x => ({ ...x, [e.id]: 'ack' }))} /></Tip>
+          <Tip label="Dismiss"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDec(x => ({ ...x, [e.id]: 'dismiss' }))} /></Tip></>)}
+  </div>));
+  return {
+    who: d.who, time: d.time, ask: 'Was this a violation?', reason: `Incident ${d.n}`, urgency: !closed && !allDone ? { mode: 'left', s: left } : null,
+    evidence: { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: Math.min(sel, evs.length - 1),
+    summary: <><span className="l2">{`${evs.length} ${evs.length > 1 ? 'events' : 'event'}`}</span>{isNew && <Chip color="blue">New</Chip>}</>, details,
+    choices: pending.length ? [{ value: 'ack', label: pending.length === evs.length ? 'Acknowledge all' : `Acknowledge ${pending.length}`, kind: 'primary' }, { value: 'dismiss', label: pending.length === evs.length ? 'Dismiss all' : `Dismiss ${pending.length}` }] : [],
+    onChoose: setAll,
+    done: closed && !allDone ? { text: 'Closed · not reviewed', auto: true }
+      : allDone ? { text: acks && dis ? `${acks} acknowledged · ${dis} dismissed` : acks ? 'Acknowledged' : 'Dismissed', undo: closed ? null : () => setDec({}) } : null,
+  };
+}
+const Incident = ({ k, v }) => <View v={v} s={useIncident(k)} />;
+
+/* =========================================================
+   3. Onboarding check-ins, HITL (FR-14): first come, first served; evidence open, checks collapsed
+   ========================================================= */
+const ONB = [
+  { who: 'C15812', time: '9:00 AM', wait0: 95, fail: { id: 'face', v: '62% match · needs 75%' }, id: 'smile', live: 'live-smile-dim' },
+  { who: 'C15806', time: '9:00 AM', wait0: 80, fail: null, id: 'desk', live: 'live-desk' },
+  { who: 'C15824', time: '9:01 AM', wait0: 64, fail: { id: 'id', v: 'Photo blurry' }, id: 'two2', idBlur: true, live: 'live-two2' },
+  { who: 'C15810', time: '9:01 AM', wait0: 40, fail: null, id: 'phone3', live: 'live-phone3' },
+  { who: 'C15821', time: '9:02 AM', wait0: -10, fail: null, id: 'table', live: 'live-table' },
+  { who: 'C15819', time: '9:02 AM', wait0: -25, fail: { id: 'env', v: 'Room scan incomplete' }, id: 'two1', live: 'live-two1' },
+];
+const LBL = { id: 'ID', face: 'Face', env: 'Room', cam: 'Camera', screen: 'Screen' };
+const OKV = { id: 'Matches registration', face: '88% match', env: 'Clear', cam: 'Working', screen: 'Shared' };
+function useOnboarding(c, v) {
+  const t = useElapsed(); const [st, setSt] = useState('open'); const [at, setAt] = useState(0); const [fixed, setFixed] = useState(false);
+  const [pick, setPick] = useState(c.fail ? [c.fail.id] : []); const [gallery, setGallery] = useState(false);
+  useEffect(() => { if (st === 'sent' && t - at >= 6) { setFixed(true); setSt('open'); } }, [t, st, at]);
+  const rows = Object.keys(LBL).map(id => (c.fail && c.fail.id === id && !fixed) ? { id, ok: false, l: LBL[id], v: c.fail.v } : { id, ok: true, l: LBL[id], v: c.fail && c.fail.id === id ? 'Redone · passes' : OKV[id] });
+  const failed = rows.filter(r => !r.ok);
+  const picker = (<div className="confirm"><span className="l2" style={{ color: 'var(--text-primary)' }}>Redo which checks?</span>
+    {rows.map(r => <Checkbox key={r.id} label={r.l} checked={pick.includes(r.id)} onCheckedChange={on => setPick(p => on ? [...p, r.id] : p.filter(x => x !== r.id))} />)}
+    <div className="row"><Button variant="secondary-gray" onClick={() => setSt('open')}>Cancel</Button><Button disabled={!pick.length} onClick={() => { setAt(t); setSt('sent'); }}>{`Redo ${pick.length}`}</Button></div></div>);
+  return {
+    who: c.who, time: c.time, ask: 'Approve check-in?', reason: failed.length ? `${failed[0].l} check failed` : 'All checks pass',
+    urgency: st === 'open' || st === 'redo' ? { mode: 'wait', s: c.wait0 + t } : null,
+    evidence: { kind: 'pair', left: { label: 'ID', src: `${M}id-${c.id}${c.idBlur && !fixed ? '-blur' : ''}.jpg` }, right: { label: 'Live', src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` } },
+    summary: failed.length ? <><span className="bad"><Icon name="circle-xmark" size={12} /></span><span>{`${failed[0].l} · ${failed[0].v}`}</span></>
+      : <><span className="ok"><Icon name="circle-check" size={12} /></span><span>5 of 5 checks</span></>,
+    details: () => <>{rows.map(r => <div key={r.id} className="r"><span className={'ic ' + (r.ok ? 'ok' : 'bad')}><Icon name={r.ok ? 'check' : 'xmark-regular'} size={12} /></span><span className="tx"><span className="l2 l">{r.l}</span><span className="p3 v">{r.v}</span></span></div>)}
+      <div className="r"><Button variant="tertiary-color" onClick={() => setGallery(true)}>View captures</Button></div></>,
+    choices: st === 'sent' ? [] : [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }],
+    onChoose: x => setSt(x === 'ok' ? 'ok' : 'redo'),
+    ...(st === 'redo' ? (v === 'A' ? { confirm: picker } : { pick: picker }) : {}),
+    ...(st === 'sent' ? (v === 'A' ? { confirm: <span className="p3 muted">Redo sent · waiting</span> } : { pick: <span className="p3 muted">Redo sent · waiting</span> }) : {}),
+    done: st === 'ok' ? { text: 'Approved', undo: () => setSt('open') } : null,
+    gallery, setGallery, captures: [['ID', `${M}id-${c.id}.jpg`], ['Face', `${M}${c.live}.jpg`], ['Room', `${M}env-room.jpg`], ['Camera', `${M}live-${c.id}.jpg`], ['Screen', `${M}scr-4.jpg`]],
+  };
+}
+function Onboard({ c, v }) {
+  const s = useOnboarding(c, v); const ui = useContext(UI);
+  return (<div className="item" hidden={!!ui.thread && ui.thread !== c.who}><View v={v} s={s} />
+    <Modal open={s.gallery} onOpenChange={s.setGallery} title={`${c.who} · captures`} secondaryAction={{ label: 'Close' }}>
+      <div className="gallery">{s.captures.map(([l, src]) => <figure key={l}><img src={src} alt={`${l} capture of ${c.who}`} /><figcaption className="l2">{l}</figcaption></figure>)}</div></Modal></div>);
+}
+function OnboardStack({ v }) { const t = useElapsed(); return <div className="stackv">{ONB.filter(c => c.wait0 + t >= 0).map(c => <Onboard key={c.who} c={c} v={v} />)}</div>; }
+
+/* =========================================================
+   4. Candidate requests outside the SOP (FR-04) and new accommodations (FR-05): the candidate's words first
+   ========================================================= */
+const REQ = {
+  break: { who: 'C15807', time: '10:14 AM', text: 'I feel unwell. Can I take a 5-minute break?', ask: 'Allow a 5-minute break?', reason: 'Outside SOP', summary: '2 of 2 breaks used',
+    kv: [['Breaks used', '2 of 2'], ['Last break', '9:40 · 5 min'], ['Time left', '41 min']], yes: 'Approve' },
+  pause: { who: 'C15815', time: '10:20 AM', text: 'My internet keeps dropping. Can you pause my exam until it is stable?', ask: 'Pause the exam?', reason: 'Outside SOP', summary: '1 of 1 pauses used · 3 disconnects',
+    kv: [['Pauses used', '1 of 1'], ['Disconnects', '3 in 10 min'], ['Time left', '35 min']], yes: 'Pause' },
+  acc: { who: 'C15830', time: '10:22 AM', text: 'My screen reader is slow on the coding section. Can I get extra time?', ask: 'Add 15 minutes?', reason: 'New accommodation', summary: 'No approved accommodations',
+    kv: [['Approved accommodations', 'None'], ['Asking for', '15 min'], ['Time left', '22 min']], yes: 'Add 15 min' },
+};
+function useRequest(k) {
+  const d = REQ[k]; const t = useElapsed(); const [st, setSt] = useState('open');
+  return {
+    who: d.who, time: d.time, quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason, replyable: true,
+    urgency: st === 'open' ? { mode: 'wait', s: 12 + t } : null, summary: d.summary,
+    details: () => d.kv.map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
+    choices: [{ value: 'yes', label: d.yes, kind: 'primary' }, { value: 'no', label: 'Decline' }], onChoose: setSt,
+    done: st === 'yes' ? { text: 'Approved', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined', undo: () => setSt('open') } : null,
+  };
+}
+const Request = ({ k, v }) => <View v={v} s={useRequest(k)} />;
+
+/* =========================================================
+   5. Alvy failed (PR-05)
+   ========================================================= */
+function useNotSent() {
+  const [st, setSt] = useState('open');
+  return { who: 'C15803', time: '9:32 AM', quote: { author: 'Alvy to C15803', text: 'Please stay on the exam tab. Leaving it again will be reported.' }, ask: "Warning didn't send", reason: 'Candidate offline',
+    summary: 'Tried 2 times', details: () => [['Tried', '2 times'], ['Offline since', '9:32']].map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
+    choices: st === 'sending' ? [{ value: 'x', label: 'Retrying…' }] : [{ value: 'retry', label: 'Retry' }], onChoose: x => { if (x === 'retry') { setSt('sending'); setTimeout(() => setSt('sent'), 1500); } },
+    done: st === 'sent' ? { text: 'Delivered' } : null };
+}
+function useFellBack() {
+  const t = useElapsed(); const [st, setSt] = useState('open');
+  return { who: 'C15820', time: '9:02 AM', ask: "Couldn't review room scan", reason: 'Alvy timed out', urgency: st === 'open' ? { mode: 'wait', s: 30 + t } : null,
+    evidence: { kind: 'clips', items: [{ still: `${M}env-room.jpg`, label: 'Room scan', time: '9:02', alt: 'Room scan of C15820' }] },
+    choices: [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }], onChoose: setSt,
+    done: st === 'ok' ? { text: 'Approved', undo: () => setSt('open') } : st === 'redo' ? { text: 'Redo sent', undo: () => setSt('open') } : null };
+}
+const NotSent = ({ v }) => <View v={v} s={useNotSent()} />;
+const FellBack = ({ v }) => <View v={v} s={useFellBack()} />;
+
+/* =========================================================
+   6. Handled by Alvy (FR-10, FR-17): read-only
+   ========================================================= */
+const HANDLED = [
+  { who: 'C15830', time: '9:00 AM', ask: 'Added 15 minutes', reason: 'Approved accommodation' },
+  { who: 'C15819', time: '10:02 AM', quote: 'Can I take a short break?', ask: 'Paused for 5 minutes', reason: 'Within SOP · break 1 of 2' },
+  { who: 'C15822', time: '10:31 AM', quote: "I'm back, please resume.", ask: 'Resumed the exam', reason: 'Within SOP' },
+];
+const Handled = ({ h, v }) => <View v={v} s={{ who: h.who, time: h.time, quote: h.quote ? { author: h.who, text: h.quote } : null, ask: h.ask, reason: h.reason, done: { text: 'Handled by Alvy' } }} />;
+
+/* ---------- 1:1 thread history ---------- */
+const HIST = {
+  C15809: [{ from: 'alvy', text: 'Assisted: "Please keep your phone away"', time: '4:12' }, { from: 'cand', text: 'Sorry, it was my alarm going off.', time: '4:13' }, { from: 'alvy', text: 'Warned · Incident 14', time: '4:20' }],
+  C15814: [{ from: 'alvy', text: 'Assisted: "Only you should be in the room"', time: '10:21' }, { from: 'cand', text: 'My brother walked in, he has left now.', time: '10:22' }, { from: 'alvy', text: 'Warned · Incident 6', time: '10:38' }],
+  C15826: [{ from: 'alvy', text: 'Assisted: "Please stay on the exam tab"', time: '10:40' }, { from: 'alvy', text: 'Warned · Incident 9', time: '11:03' }],
+  C15833: [{ from: 'alvy', text: 'Asked to re-verify identity', time: '11:20' }, { from: 'cand', text: 'The light is bad in this room, sorry.', time: '11:21' }],
+  C15803: [{ from: 'alvy', text: 'Assisted: "Please stay on the exam tab"', time: '9:31' }, { from: 'cand', text: 'I clicked a notification by mistake.', time: '9:32' }],
+  C15807: [{ from: 'cand', text: 'Hi, I am not feeling well.', time: '10:13' }],
+  C15815: [{ from: 'alvy', text: 'Paused · pause 1 of 1', time: '9:50' }, { from: 'alvy', text: 'Resumed', time: '9:55' }],
+  C15830: [{ from: 'alvy', text: 'Added 15 minutes · approved accommodation', time: '9:00' }],
+};
+
+/* ---------- page ---------- */
+let seq = 0; const it = (who, el) => ({ key: who + (seq++), who, el });
+const CASES = [
+  { id: 'suspension', name: 'Suspension requests', items: v => [it('C15809', <Suspension k="phone" v={v} />), it('C15814', <Suspension k="people" v={v} />), it('C15826', <Suspension k="tab" v={v} />), it('C15833', <Suspension k="idv" v={v} />)] },
+  { id: 'incident', name: 'Incidents', items: v => [it('C15803', <Incident k="mixed" v={v} />), it('C15817', <Incident k="single" v={v} />), it('C15828', <Incident k="closing" v={v} />)] },
+  { id: 'onboarding', name: 'Onboarding check-ins', items: v => [{ key: 'stack', who: '*', el: <OnboardStack v={v} /> }] },
+  { id: 'requests', name: 'Candidate requests', items: v => [it('C15807', <Request k="break" v={v} />), it('C15815', <Request k="pause" v={v} />), it('C15830', <Request k="acc" v={v} />)] },
+  { id: 'failed', name: 'Alvy failed', items: v => [it('C15803', <NotSent v={v} />), it('C15820', <FellBack v={v} />)] },
+  { id: 'handled', name: 'Handled by Alvy', items: v => HANDLED.map(h => it(h.who, <Handled h={h} v={v} />)) },
+];
+function Column({ label, items }) {
+  const [k, setK] = useState(0);
+  const list = React.useMemo(() => items(), [k]);
+  return (<section className="col" aria-label={label}>
+    <div className="col-head"><span className="l1">{label}</span><Tip label="Reset"><IconButton icon="arrow-rotate-left" size={20} aria-label={`Reset ${label}`} onClick={() => setK(x => x + 1)} /></Tip></div>
+    <Pane key={k} items={list} history={HIST} />
+  </section>);
+}
+function App() {
+  const read = () => { const h = location.hash.slice(1); return CASES.some(c => c.id === h) ? h : 'suspension'; };
+  const [cid, setCid] = useState(read);
+  useEffect(() => { const f = () => setCid(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const pick = id => { setCid(id); try { history.replaceState(null, '', '#' + id); } catch (e) {} };
+  const c = CASES.find(x => x.id === cid);
+  return (<main className="page">
+    <h1 className="h2">Alvy card explorations</h1>
+    <div style={{ overflowX: 'auto' }}><Tabs value={cid} onValueChange={pick}><TabList aria-label="Use cases">{CASES.map(x => <Tab key={x.id} value={x.id}>{x.name}</Tab>)}</TabList></Tabs></div>
+    <div className="cols" key={cid}>
+      <Column label="A · Card" items={() => c.items('A')} />
+      <Column label="B · Alvy bubble + poll" items={() => c.items('B')} />
+    </div>
+  </main>);
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>

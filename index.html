@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alvy escalation to proctors</title>
+<meta name="description" content="Interactive prototypes of how Alvy, the AI proctor, escalates to human proctors.">
+<link rel="stylesheet" href="tessera/tokens.css">
+<link rel="stylesheet" href="tessera/bundle.css">
+<style>
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: var(--font-sans, Roboto, system-ui, sans-serif); color: var(--text-body); background: var(--bg-muted); -webkit-font-smoothing: antialiased; }
+  main { max-width: 880px; margin: 0 auto; padding: var(--space-12, 48px) var(--space-4, 16px) var(--space-8, 32px); display: flex; flex-direction: column; gap: var(--space-8, 32px); }
+  header { display: flex; flex-direction: column; gap: var(--space-2, 8px); }
+  .title { display: flex; align-items: center; gap: var(--space-3, 12px); flex-wrap: wrap; }
+  h1 { margin: 0; color: var(--text-primary); }
+  .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--radius-full, 999px); background: var(--bg-accent); color: var(--text-on-secondary-color, var(--interactive-link)); border: 1px solid var(--border-accent-subtle, var(--border-accent)); }
+  .lede { margin: 0; color: var(--text-secondary); max-width: 56ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4, 16px); }
+  a.card { display: flex; flex-direction: column; gap: var(--space-2, 8px); padding: var(--space-6, 24px); text-decoration: none; background: var(--bg-surface); color: inherit; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl, 12px); box-shadow: var(--shadow-base);
+          transition: box-shadow var(--duration-moderate, 300ms) var(--ease-out), border-color var(--duration-fast, 150ms) var(--ease-out); }
+  a.card:hover { box-shadow: var(--shadow-md); border-color: var(--border-strong); }
+  a.card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .card h2 { margin: 0; color: var(--text-primary); }
+  .card p { margin: 0; color: var(--text-secondary); }
+  .go { margin-top: var(--space-2, 8px); color: var(--interactive-link); }
+  footer { color: var(--text-subtle); }
+  @media (prefers-reduced-motion: reduce) { a.card { transition: none; } }
+</style>
+<script>
+  /* follow the system colour scheme using Tessera's three-theme switch */
+  (function () { var m = matchMedia('(prefers-color-scheme: dark)'); function set() { document.documentElement.dataset.theme = m.matches ? 'dark' : 'light'; } set(); m.addEventListener && m.addEventListener('change', set); })();
+</script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title"><h1 class="h1">Alvy escalation to proctors</h1><span class="tag l2">V1</span></div>
+    <p class="lede p1">Interactive prototypes of how Alvy, the AI proctor, hands work to a human proctor.</p>
+  </header>
+  <section class="grid" aria-label="Prototypes">
+    <a class="card" href="alvy-flows.html">
+      <h2 class="h4">Monitoring dashboard</h2>
+      <p class="p2">The full flow on the proctoring room: escalation queues, check-ins, incidents, 1:1 and global chat. Use the gear to run or skip the session.</p>
+      <span class="go l1">Open prototype</span>
+    </a>
+    <a class="card" href="alvy-cards.html">
+      <h2 class="h4">Card explorations</h2>
+      <p class="p2">Card styles for each escalation type, side by side in two variants.</p>
+      <span class="go l1">Open explorations</span>
+    </a>
+  </section>
+  <footer class="p3">V1 · 30 Nov 2026 · Design prototypes, not production software. Sample photos from Unsplash.</footer>
+</main>
+</body>
+</html>
