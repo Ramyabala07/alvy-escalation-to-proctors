@@ -206,7 +206,7 @@
   .pexp { position: absolute; top: 8px; right: 8px; z-index: 3; }
   .bigpano { width: min(880px, 100%); background: var(--bg-surface); border-radius: var(--radius-2xl); padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-xl); } .viewer > .bigpano { width: min(880px, 100%); height: auto; }
   .bph { display: flex; align-items: center; justify-content: space-between; color: var(--text-primary); } .bph h2 { margin: 0; }
-  .idv { display: flex; flex-direction: column; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); overflow: hidden; }
+  .idv { display: flex; flex-direction: column; background: var(--bg-surface); overflow: hidden; }
   .idv-r { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; } .idv-r + .idv-r, .idv-f { border-top: 1px solid var(--border-subtle); }
   .idv-th { display: flex; gap: 4px; }
   .idv-t { all: unset; display: block; cursor: zoom-in; border-radius: var(--radius-sm); overflow: hidden; box-shadow: 0 0 0 1px var(--border-subtle); } .idv-t:hover { box-shadow: 0 0 0 2px var(--interactive-primary); } .idv-t:focus-visible { box-shadow: var(--focus-ring); }
@@ -938,7 +938,7 @@ function Controls({ variant, setVariant, on, setOn, onReset, onClose, theme, set
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build d</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build e</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
