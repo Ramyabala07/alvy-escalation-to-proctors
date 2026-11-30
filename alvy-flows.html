@@ -920,7 +920,7 @@ function Controls({ variant, setVariant, on, setOn, onReset, onClose, theme, set
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls</h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build c · new items on top</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
