@@ -773,7 +773,7 @@ function Feed({ list, hide, order, focus, res }) {
     return (<div key={it.id} data-itemid={it.id} className={!it.msg && it.uc !== 'handled' && age < 3 * speed ? 'fresh' : undefined} hidden={hide ? hide(it) : false} style={order ? { order: order(it) } : undefined}>
       {focus && !it.msg ? <ItemCtx.Provider value={{ focused: focus.id === it.id, open: () => focus.set(it.id), collapse: () => focus.set(null), resolved: !!res && res(it), doneAt: ctx.pend[it.id]?.doneAt }}>{inner}</ItemCtx.Provider> : inner}</div>); });
 }
-/* Escalations: four lanes ranked by who is blocked right now. Inside a lane, oldest first (for incidents that is also soonest to auto-close). */
+/* Escalations: four lanes ranked by who is blocked right now. Inside a lane the newest arrival sits on top, above the card you are working on; the oldest open card is the one that opens first. */
 const TIER = { suspension: 1, break: 2, pause: 2, accommodation: 2, onboarding: 3, incident: 4, notsent: 4, fellback: 3 };
 const GROUPS = [[1, 'Suspensions', 'ban'], [2, 'Requests', 'message-question'], [3, 'Check-ins', 'clipboard-list-check'], [4, 'Incidents', 'flag']];
 const LINGER = 6;   // seconds a finished card stays open in its queue (with Undo) before it settles into that queue's Resolved pile
@@ -810,6 +810,13 @@ function ChatPane({ items }) {
   useEffect(() => { if (focusId && !laneList.some(it => it.id === focusId)) setFocusId(undefined); }, [focusId, laneList.length]);
   useEffect(() => { const id = focus.id; if (!id || !gLog.current) return; requestAnimationFrame(() => { const el = gLog.current && gLog.current.querySelector(`[data-itemid="${id}"]`); if (el && !el.hidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }); }, [focus.id, lane]);
   const pick = t => { setLane(t); setFocusId(undefined); if (gLog.current) gLog.current.scrollTop = 0; };
+  /* New arrivals stack above the open card. If you are looking at that card, keep it where it is (scroll anchoring), so an arrival never pushes it out from under your eyes. */
+  const anchor = useRef(null);
+  useLayoutEffect(() => { const box = gLog.current; const id = focus.id; if (!box || box.hidden || !id) { anchor.current = null; return; }
+    const el = box.querySelector(`[data-itemid="${id}"]`); if (!el || el.hidden) { anchor.current = null; return; }
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop; const pv = anchor.current;
+    if (pv && pv.id === id && pv.lane === lane && pv.seen && Math.abs(top - pv.top) > 1) box.scrollTop += top - pv.top;
+    const vis = el.getBoundingClientRect().top - box.getBoundingClientRect().top; anchor.current = { id, lane, top, seen: vis >= -4 && vis < box.clientHeight - 24 }; });
   /* Messages: one inbox of candidates. Only candidate messages create unread. */
   const msgs = ctx.chatOn ? visible.filter(it => it.msg) : [];
   const unread = w => msgs.filter(m => m.who === w && m.appear > (readAt[w] ?? -1)).length;
@@ -859,7 +866,7 @@ function ChatPane({ items }) {
             </div>
           </>}
           <div className="log" ref={gLog} hidden={gtab !== 'todo'}>
-            <Feed list={visible} hide={it => !inLane(it)} order={it => isRes(it) ? 1000000 - Math.round((pend[it.id]?.doneAt ?? it.appear) * 10) : Math.round(it.appear * 10)} focus={focus} res={isRes} />
+            <Feed list={visible} hide={it => !inLane(it)} order={it => isRes(it) ? 1000000 - Math.round((pend[it.id]?.doneAt ?? it.appear) * 10) : 400000 - Math.round(it.appear * 10)} focus={focus} res={isRes} />
             {lane != null && stat[lane].res > 0 && <div className="resdiv" style={{ order: 500000 }}><Divider labelPosition="left">{`Resolved · ${stat[lane].res}`}</Divider></div>}
             {laneList.length === 0 && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>{openN === 0 ? 'Nothing needs you' : `Nothing open in ${laneName || 'this queue'}`}</span><span className="p3">{openN === 0 ? 'Alvy is handling everything. New requests appear in the queues above.' : 'Pick another queue above.'}</span></div>}
           </div>
