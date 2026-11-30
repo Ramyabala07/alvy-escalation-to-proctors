@@ -78,15 +78,19 @@
   .crow.compact { padding: 6px 12px; }
   .crow[data-unread="true"] .pv { color: var(--text-primary); font-weight: 500; }
   .crow[data-unread="true"] .tm { color: var(--interactive-link); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tlab { display: inline-flex; align-items: center; gap: 6px; }
   .fresh { border-radius: var(--radius-lg); animation: arrive 2.4s var(--ease-out); }
   @keyframes arrive { from { box-shadow: 0 0 0 3px var(--interactive-primary); } to { box-shadow: 0 0 0 3px transparent; } }
   @media (prefers-reduced-motion: reduce) { .fresh { animation: none; } }
   /* queue tabs: one compact row, always on screen, always the same four */
   .lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--bg-surface); flex: none; }
-  .ltab { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 2px 7px; cursor: pointer; color: var(--text-secondary); font-family: inherit; transition: background var(--duration-fast) var(--ease-out); }
+  .ltab { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 2px; cursor: pointer; color: var(--text-secondary); font-family: inherit; border-bottom: 1px solid var(--border-subtle); transition: background var(--duration-fast); }
   .ltab:hover:not(:disabled) { background: var(--bg-muted); }
-  .ltab[aria-pressed="true"] { color: var(--interactive-link); background: var(--bg-accent); box-shadow: inset 0 -2px 0 var(--interactive-primary); }
+  .ltab[aria-pressed="true"] { color: var(--interactive-link); box-shadow: inset 0 -2px 0 var(--interactive-primary); }
+  .ltab .lc, .tcount { color: var(--text-subtle); font-weight: 400; font-variant-numeric: tabular-nums; } .tcount { margin-left: 6px; }
+  .ltab[aria-pressed="true"] .lc { color: inherit; }
+  .ltab .ldot { width: 6px; height: 6px; border-radius: 50%; background: var(--error-strong); flex: none; }
   .ltab:disabled { color: var(--text-subtle); opacity: .6; cursor: default; }
   .ltab:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
   .ltab .li { position: relative; display: inline-flex; }
@@ -871,15 +875,14 @@ function ChatPane({ items }) {
       <div className="track" style={{ transform: thread ? 'translateX(-50%)' : 'translateX(0)' }}>
         <section className="view" ref={gView} aria-label="Chat pane" aria-hidden={!!thread}>
           <div className="ptabs"><Tabs variant="primary" value={gtab} onValueChange={setGtab}><TabList aria-label="Chat views">
-            <Tab value="todo" badge={openN ? String(openN) : undefined} badgeLabel={`${openN} open`}>Escalations</Tab>
-            <Tab value="chat"><span className="tlab">Messages{unreadTotal > 0 && <span className="tbadge" key={unreadTotal}><Badge type="number" color="blue" count={unreadTotal} label={`${unreadTotal} unread`} /></span>}</span></Tab></TabList></Tabs></div>
+            <Tab value="todo"><span className="tlab">Escalations{openN > 0 && <span className="tcount">{openN}</span>}</span></Tab>
+            <Tab value="chat"><span className="tlab">Messages{unreadTotal > 0 && <span className="tcount" key={unreadTotal}>{unreadTotal}<span className="sr-only"> unread</span></span>}</span></Tab></TabList></Tabs></div>
           {gtab === 'todo' && <>
             <div className="lanes" role="group" aria-label="Queues">
               {GROUPS.map(([t, l, icon]) => { const st = stat[t]; return (
                 <button key={t} className="ltab" aria-pressed={lane === t} disabled={st.shown === 0 && st.res === 0} onClick={() => pick(t)} aria-label={`${l}, ${st.n} open${st.urgent ? ', urgent' : ''}`}>
-                  <span className="li"><Icon name={icon} size={16} />{st.n > 0 && <span className="lb" key={st.n}><Badge type="number" count={st.n} color={st.urgent ? 'red' : 'orange'} ring /></span>}</span>
-                  <span className="lt">{l}</span>
-                </button>); })}
+                  <span className="lt">{l}</span>{st.n > 0 && <span className="lc">{st.n}</span>}{st.urgent && <span className="ldot" aria-hidden="true" />}
+                  </button>); })}
             </div>
           </>}
           <div className="log" ref={gLog} hidden={gtab !== 'todo'} onScroll={onLogScroll} onWheel={() => { userMoved.current = true; }} onPointerDown={() => { userMoved.current = true; }} onTouchMove={() => { userMoved.current = true; }}>
@@ -938,7 +941,7 @@ function Controls({ variant, setVariant, on, setOn, onReset, onClose, theme, set
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build e</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build f</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -994,7 +997,7 @@ function App() {
         actions={<Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
       <div className="room">
         <div className="grid-area"><Tiles items={items} /></div>
-        <RtPushPane className="chatpane" side="right" title="Chat" width={420} open={chatOpen}
+        <RtPushPane className="chatpane" side="right" title="Alvy" width={420} open={chatOpen}
           actions={<Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip>}>
           <ChatPane key={epoch + JSON.stringify(on)} items={items} />
         </RtPushPane>
