@@ -88,7 +88,7 @@
   .ltab { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 2px; cursor: pointer; color: var(--text-secondary); font-family: inherit; border-bottom: 1px solid var(--border-subtle); transition: background var(--duration-fast); }
   .ltab:hover:not(:disabled) { background: var(--bg-muted); }
   .ltab[aria-pressed="true"] { color: var(--interactive-link); box-shadow: inset 0 -2px 0 var(--interactive-primary); }
-  .ltab .lc, .tcount { color: var(--text-subtle); font-weight: 400; font-variant-numeric: tabular-nums; } .tcount { margin-left: 6px; }
+  .ltab .lc, .tcount { color: var(--text-subtle); font-weight: 400; font-variant-numeric: tabular-nums; } .ltab .lc { font-size: 10px; line-height: 14px; } .tcount { margin-left: 6px; font-size: 12px; line-height: 18px; }
   .ltab[aria-pressed="true"] .lc { color: inherit; }
   .ltab .ldot { width: 6px; height: 6px; border-radius: 50%; background: var(--error-strong); flex: none; }
   .ltab:disabled { color: var(--text-subtle); opacity: .6; cursor: default; }
@@ -179,6 +179,7 @@
   .r .tx .l { color: var(--text-primary); } .r .tx .v { color: var(--text-secondary); }
   .r .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
   .r.sel { background: var(--bg-accent); margin: 0 -12px; padding: 4px 12px; }
+  .r.enew { animation: evin 1800ms var(--ease-out); } @keyframes evin { 0% { opacity: 0; transform: translateY(-6px); background: var(--bg-accent); } 30% { opacity: 1; transform: none; background: var(--bg-accent); } 100% { background: transparent; } } @media (prefers-reduced-motion: reduce) { .r.enew { animation: none; } }
   .r.decided .tx .l { color: var(--text-subtle); }
   .rbtn { all: unset; display: contents; cursor: pointer; }
   .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
@@ -249,6 +250,15 @@
   .rrb { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; font-family: inherit; }
   .rrb:hover, .rrb[aria-expanded="true"] { background: var(--bg-muted); } .rrb:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
   .rrb .st { color: var(--success-strong); display: inline-flex; } .rrb .st.auto { color: var(--text-secondary); }
+  .story { margin: 0; color: var(--text-body); } .acard .story { padding: 0 12px 2px; }
+  .ttl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; } .rsn { color: var(--text-secondary); } .bb-body .rsn { color: rgba(255, 255, 255, .75); }
+  .acard.attn { border-color: color-mix(in srgb, var(--error-strong) 45%, var(--border-subtle)); background: linear-gradient(color-mix(in srgb, var(--error-strong) 12%, var(--bg-surface)), var(--bg-surface) 56px); } .acard.attn::before { background: var(--error-strong); height: 3px; }
+  .crow2.attn { border-color: color-mix(in srgb, var(--error-strong) 45%, var(--border-subtle)); border-top: 3px solid var(--error-strong); background: linear-gradient(color-mix(in srgb, var(--error-strong) 12%, var(--bg-surface)), var(--bg-surface) 40px); }
+  .csearch { padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .snapm.set { gap: 12px; } .viewer > .snapm.set { width: min(940px, 100%); } .snapm .sg { display: grid; gap: 12px; } .snapm .sf { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; } .snapm.set.face img { aspect-ratio: 4 / 3; object-fit: cover; } .snapm .sf figcaption { color: var(--text-primary); }
+  .details .r:has(.rbtn):hover { background: var(--bg-muted); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--radius-md); } .bb-body .r:has(.rbtn):hover { background: rgba(255, 255, 255, .08); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; } .r:has(.rbtn) { transition: background var(--duration-fast); }
+  .rrow.auto { opacity: .4; transition: opacity var(--duration-fast); }
+  .rrow.auto:hover, .rrow.auto:focus-within, .rrow.auto:has(.rrb[aria-expanded="true"]) { opacity: 1; }
   .rrt { display: flex; flex-direction: column; min-width: 0; flex: 1; } .rrt .l2 { color: var(--text-primary); } .rrm { color: var(--text-secondary); } .rrm.auto { color: var(--text-primary); font-weight: 500; }
   .rrb .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
   .rrow:hover .undo, .rrow:focus-within .undo { opacity: 1; }
@@ -322,7 +332,7 @@
 <script type="text/babel" data-presets="react">
 const { useState, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } = React;
 const { ProgressIndicator, Divider, Tabs, TabList, Tab, Tag, Button, IconButton, Icon, Chip, Badge, Avatar, Checkbox, Modal, Tooltip, DocumentViewer, ChatBubble, ChatInput, ChatHeader,
-        RtPageHeader, RtTimer, RtPushPane, RtVideoTile, RtNameTag, RtVerticalStrip, RtVerticalStripItem } = window.TesseraDS;
+        RtPageHeader, RtTimer, RtPushPane, RtVideoTile, RtNameTag, RtVerticalStrip, RtVerticalStripItem, SearchInput } = window.TesseraDS;
 const M = 'media/';
 
 /* ---------- candidates (sample photos: Unsplash License; ID cards are fake samples) ---------- */
@@ -372,7 +382,7 @@ const Evidence = ({ s }) => s.evidence?.kind === 'clips' ? <Clip it={s.evidence.
   : s.evidence?.kind === 'pair' ? <Pair who={s.who} left={s.evidence.left} right={s.evidence.right} /> : null;
 const StatusIcon = () => null;   // no check mark on finished cards: the text says what happened
 const detailsOf = (s, ro) => typeof s.details === 'function' ? s.details(ro) : s.details;
-const Row = ({ icon, l, v, tm, bad }) => <><span className={'ic' + (bad ? ' bad' : '')}><Icon name={icon} size={12} /></span><span className="tx"><span className="l2 l">{l}</span>{v && <span className="p3 v">{v}</span>}</span>{tm && <span className="p4 tm">{tm}</span>}</>;
+const Row = ({ icon, l, v, tm, bad, neu }) => <><span className={'ic' + (bad ? ' bad' : '')}><Icon name={icon} size={12} /></span><span className="tx"><span className="l2 l">{l}</span>{v && <span className="p3 v">{v}</span>}</span>{neu && <Chip color="blue">New</Chip>}{tm && <span className="p4 tm">{tm}</span>}</>;
 
 function AvOpen({ who, size }) {
   const ui = useContext(Ctx).ui; const a = <Avatar size={size} src={av(who)} name={who} />;
@@ -381,19 +391,20 @@ function AvOpen({ who, size }) {
 
 /* ---------- A · card ---------- */
 function CardA({ s, onCollapse, startOpen }) {
-  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!startOpen); const done = !!s.done;
+  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
-  useEffect(() => setOpen(!!startOpen), [done]);
-  return (<article className={'acard' + (done ? ' done' : '')} aria-label={`${s.ask} ${s.who}`}>
+  useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
+  return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '')} aria-label={`${s.ask} ${s.who}`}>
     {onCollapse && !done
       ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="p4">{s.time}</span><span className="grow" /><Urg u={s.urgency} /></button></Tip>
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="p4">{s.time}</span><span className="grow" />{!done && <Urg u={s.urgency} />}</div>}
     <div className="asub"><AvOpen who={s.who} size="sm" />
-      <div className="t"><h3 className="l1 ask">{s.ask}</h3>
-        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}{s.reason && <span>· {s.reason}</span>}</div></div></div>
+      <div className="t"><div className="ttl"><h3 className="l1 ask">{s.ask}</h3>{s.reason && <span className="p3 rsn">{s.reason}</span>}</div>
+        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}</div></div></div>
     {s.quote && <blockquote className="ts-chat-bubble__quote"><div className="ts-chat-bubble__quote-text">{s.quote.author !== s.who && <span className="ts-chat-bubble__quote-author">{s.quote.author}</span>}<span className="ts-chat-bubble__quote-body">{s.quote.text}</span></div></blockquote>}
+    {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
     {(!done || open) && (s.body || <Evidence s={s} />)}
-    {!done && s.summary && <button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+    {!done && s.summary && !s.eventsOpen && <button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
     {done && <div className="hovrow"><button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}><span className="status"><StatusIcon d={s.done} />{s.done.text}</span></button>
       {s.done.undo && <span className="undo"><Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button></span>}</div>}
     {open && s.details && <div className="details">{detailsOf(s, done)}</div>}
@@ -408,9 +419,9 @@ function CardA({ s, onCollapse, startOpen }) {
 
 /* ---------- B · Alvy bubble + poll ---------- */
 function BubbleB({ s, onCollapse, startOpen }) {
-  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!startOpen); const done = !!s.done;
+  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
-  useEffect(() => setOpen(!!startOpen), [done]);
+  useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
   const opts = s.confirmOpts || (s.choices || []).map(c => ({ ...c, onClick: () => s.onChoose(c.value) }));
   const allOpts = !done && !s.pick ? [...opts, ...(s.replyable && !s.confirmOpts && ui.thread !== s.who ? [{ value: 'reply', label: 'Reply', onClick: () => replyFrom(s) }] : [])] : [];
   return (<div className="bb">
@@ -419,11 +430,12 @@ function BubbleB({ s, onCollapse, startOpen }) {
       : <div className="bb-h"><AlvyMark /><span className="l2 n">Alvy (AI)</span><span className="p4">{s.time}</span></div>}
     <div className="bb-card">
       <div className="bb-body">
-        <div className="bb-who p3"><AvOpen who={s.who} size="2xs" />{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}{s.reason && <span className="rs">· {s.reason}</span>}<span className="grow" />{!done && <Urg u={s.urgency} />}</div>
-        <span className="l1">{s.ask}</span>
+        <div className="bb-who p3"><AvOpen who={s.who} size="2xs" />{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}<span className="grow" />{!done && <Urg u={s.urgency} />}</div>
+        <span className="ttl"><span className="l1">{s.ask}</span>{s.reason && <span className="p3 rsn">{s.reason}</span>}</span>
         {s.quote && <div className="bb-q">{s.quote.author !== s.who && <span className="a">{s.quote.author}</span>}<span className="b">{s.quote.text}</span></div>}
+        {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
         {(!done || open) && (s.body || <Evidence s={s} />)}
-        {!done && s.summary && <button className="bb-hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+        {!done && s.summary && !s.eventsOpen && <button className="bb-hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
         {open && s.details && <div>{detailsOf(s, done)}</div>}
       </div>
       {s.pick && !done && <div className="bb-pick">{s.pick}</div>}
@@ -436,17 +448,17 @@ function BubbleB({ s, onCollapse, startOpen }) {
 }
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
-  return (<button className="crow2" onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+  return (<button className={'crow2' + (s.attention ? ' attn' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     <Avatar size="xs" src={av(s.who)} name={s.who} />
     <span className="cx"><span className="l2">{s.ask}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
-    <span className="cr">{s.urgency && <Urg u={s.urgency} />}</span>
+    <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency && <Urg u={s.urgency} />}</span>
   </button>);
 }
 /* A finished card that has settled into its queue's Resolved pile: one line, who did what and when; opens to the evidence, read-only. */
 function ResolvedItem({ s, doneAt }) {
   const v = useContext(Ctx).variant; const [exp, setExp] = useState(false); const d = s.done;
   const by = d.auto || /Alvy|by you/.test(d.text) ? d.text : d.text + ' by you'; const t = doneAt != null ? fmtT(clockSec(doneAt) / 60) : s.time;
-  return (<div className="rrow"><div className="rrh">
+  return (<div className={'rrow' + (d.auto || d.text === 'Handled by Alvy' ? ' auto' : '')}><div className="rrh">
     <button className="rrb" aria-expanded={exp} onClick={() => setExp(e => !e)} aria-label={`${s.ask}, ${s.who}. ${by}. ${exp ? 'Hide' : 'Show'} details`}>
       <span className="rrt"><span className="l2">{s.ask}</span><span className={'p3 rrm' + (d.auto ? ' auto' : '')}>{s.who} · {by}</span></span><span className="p4 tm">{t}</span></button>
     {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>
@@ -469,10 +481,10 @@ function confirmFor(v, label, onYes, onNo) {
    ========================================================= */
 const ORD = ['1st', '2nd', '3rd', '4th'];
 const SUS = {
-  phone: { who: 'C15809', head: '3rd phone detected', time: '10:35 AM', at: 635, wait0: 0, reason: '3rd phone · SOP limit', ev: 'sus-phone', label: 'Phone', times: ['10:16', '10:24', '10:35'], icon: 'phone', sum: '3 detections in 19 min', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
-  people: { who: 'C15814', head: '3rd second person detected', time: '10:46 AM', at: 646, wait0: 130, reason: '3rd second person · SOP limit', ev: 'sus-two', label: 'Second person', times: ['10:21', '10:38', '10:46'], icon: 'user-group', sum: '3 detections · secondary camera', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
-  tab: { who: 'C15826', head: '4th tab switch', time: '11:12 AM', at: 672, wait0: 20, reason: '4th tab switch · SOP limit', screens: true, label: 'Other tab', times: ['10:40', '10:52', '11:03', '11:12'], icon: 'arrow-up-right', sum: '4 tab switches · longest 9 s', vals: ['3 s · Alvy assisted', '5 s · Alvy assisted', '7 s · Alvy warned · Incident 1', '9 s · Incident 2'] },
-  idv: { who: 'C15833', head: '3rd failed ID check', time: '11:20 AM', at: 680, wait0: 5, reason: '3rd failed ID check · SOP limit', idv: true, label: 'ID check', times: ['10:58', '11:09', '11:20'], icon: 'user-tag', sum: '41% face match', vals: ['58% match · Alvy asked to retry', '52% match · Alvy warned · Incident 1', '41% match · Incident 2'] },
+  phone: { who: 'C15809', head: '3rd phone detected', time: '10:35 AM', at: 635, wait0: 0, reason: '3rd phone · SOP limit', ev: 'sus-phone', label: 'Phone', times: ['10:16', '10:24', '10:35'], icon: 'phone', sum: '3 detections in 19 min', story: 'Alvy assisted at 10:16 and warned at 10:24. The phone appeared again at 10:35.', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
+  people: { who: 'C15814', head: '3rd second person detected', time: '10:46 AM', at: 646, wait0: 130, reason: '3rd second person · SOP limit', ev: 'sus-two', label: 'Second person', times: ['10:21', '10:38', '10:46'], icon: 'user-group', sum: '3 detections · secondary camera', story: 'Alvy assisted at 10:21 and warned at 10:38. A second person appeared again at 10:46.', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
+  tab: { who: 'C15826', head: '4th tab switch', time: '11:12 AM', at: 672, wait0: 20, reason: '4th tab switch · SOP limit', screens: true, label: 'Other tab', times: ['10:40', '10:52', '11:03', '11:12'], icon: 'arrow-up-right', sum: '4 tab switches · longest 9 s', story: 'Alvy assisted at 10:40 and 10:52, then warned at 11:03. Another tab switch at 11:12.', vals: ['3 s · Alvy assisted', '5 s · Alvy assisted', '7 s · Alvy warned · Incident 1', '9 s · Incident 2'] },
+  idv: { who: 'C15833', head: '3rd failed ID check', time: '11:20 AM', at: 680, wait0: 5, reason: '3rd failed ID check · SOP limit', idv: true, label: 'ID check', times: ['10:58', '11:09', '11:20'], icon: 'user-tag', sum: '41% face match', story: 'Alvy asked for a retry at 10:58 and warned at 11:09. The face still did not match at 11:20.', vals: ['58% match · Alvy asked to retry', '52% match · Alvy warned · Incident 1', '41% match · Incident 2'] },
 };
 function Suspension({ k, id, age }) {
   const d = SUS[k]; const now = useNow(); const v = useContext(Ctx).variant;
@@ -483,7 +495,7 @@ function Suspension({ k, id, age }) {
   return <View s={{
     who: d.who, time: d.time, ask: d.head, reason: 'SOP limit reached', urgency: st === 'open' ? { mode: 'wait', s: age } : null,
     evidence: d.idv ? { kind: 'pair', left: { label: 'ID on file', src: `${M}id-two2.jpg` }, right: { label: 'Now', src: `${M}live-table.jpg` } } : { kind: 'clips', items },
-    sel: cur, summary: d.sum,
+    sel: cur, summary: d.sum, story: d.story, eventsOpen: true,
     details: () => d.times.map((tm, i) => <div key={i} className={'r' + (items && i === cur ? ' sel' : '')}>{items
       ? <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${d.label} at ${tm}`}><Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} /></button>
       : <Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} bad />}</div>),
@@ -516,15 +528,15 @@ function Incident({ k, id, age }) {
   const isNew = evs.some(e => e.delay > 0 && age - e.delay < 10);
   const acks = evs.filter(e => dec[e.id] === 'ack').length, dis = evs.filter(e => dec[e.id] === 'dismiss').length;
   return <View s={{
-    who: d.who, time: d.time, ask: evs[cur].label, reason: `Incident ${d.n}`, rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'}`, urgency: !closed && !allDone ? { mode: 'left', s: left } : null,
+    who: d.who, time: d.time, ask: evs[cur].label, reason: `Incident ${d.n}`, rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'}`, rowChip: isNew ? 'New event' : null, urgency: !closed && !allDone ? { mode: 'left', s: left } : null,
     evidence: { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: cur,
-    summary: <><span className="l2">{`${evs.length} ${evs.length > 1 ? 'events' : 'event'}`}</span>{isNew && <Chip color="blue">New</Chip>}</>,
-    details: ro => evs.map((e, i) => (<div key={e.id} className={'r' + (i === cur ? ' sel' : '') + (dec[e.id] ? ' decided' : '')}>
-      <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dec[e.id] ? (dec[e.id] === 'ack' ? 'Acknowledged' : 'Dismissed') : e.v} tm={e.time} /></button>
+    eventsOpen: true, summary: <><span className="l2">{`${evs.length} ${evs.length > 1 ? 'events' : 'event'}`}</span>{isNew && <Chip color="blue">New</Chip>}</>,
+    details: ro => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (i === cur ? ' sel' : '') + (dec[e.id] ? ' decided' : '') + (fresh ? ' enew' : '')}>
+      <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dec[e.id] ? (dec[e.id] === 'ack' ? 'Acknowledged' : 'Dismissed') : e.v} tm={e.time} neu={fresh && !dec[e.id]} /></button>
       {!ro && !closed && (dec[e.id] ? <span className="undo"><Button variant="tertiary-color" onClick={() => setDec(x => ({ ...x, [e.id]: undefined }))}>Undo</Button></span>
         : <><Tip label="Acknowledge"><IconButton icon="check" aria-label={`Acknowledge ${e.label} at ${e.time}`} onClick={() => setDec(x => ({ ...x, [e.id]: 'ack' }))} /></Tip>
             <Tip label="Dismiss"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDec(x => ({ ...x, [e.id]: 'dismiss' }))} /></Tip></>)}
-    </div>)),
+    </div>); }),
     choices: pending.length ? [{ value: 'ack', label: pending.length === evs.length ? 'Acknowledge all' : `Acknowledge ${pending.length}`, kind: 'primary' }, { value: 'dismiss', label: pending.length === evs.length ? 'Dismiss all' : `Dismiss ${pending.length}` }] : [],
     onChoose: v => setDec(x => Object.fromEntries(evs.map(e => [e.id, x[e.id] || v]))),
     done: closed && !allDone ? { text: 'Closed · not reviewed', auto: true }
@@ -586,6 +598,17 @@ function SnapModal({ title, src, onClose }) {
   return ReactDOM.createPortal(<div className="viewer" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.target === e.currentTarget && onClose()}>
     <div className="snapm"><div className="bph"><h2 className="h4">{title}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={onClose} /></Tip></div><img src={src} alt={title} /></div></div>, document.body);
 }
+function SnapSet({ who, items, face, title }) {
+  const [o, setO] = useState(false);
+  return (<>{items.map(it => <button key={it.label} className={'idv-t ' + (face ? 'face' : 'doc')} aria-label={`Compare ${title} of ${who}. Opens ${it.label}`} onClick={() => setO(true)}><img src={it.thumb || it.src} alt="" /></button>)}
+    {o && <SnapCompare title={title} face={face} items={items} onClose={() => setO(false)} />}</>);
+}
+function SnapCompare({ title, items, face, onClose }) {
+  useEffect(() => { const k = e => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  return ReactDOM.createPortal(<div className="viewer" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className={'snapm set' + (face ? ' face' : '')}><div className="bph"><h2 className="h4">{title}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={onClose} /></Tip></div>
+      <div className="sg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>{items.map(it => <figure key={it.label} className="sf"><figcaption className="l2">{it.label}</figcaption><img src={it.src} alt={it.label} /></figure>)}</div></div></div>, document.body);
+}
 function Snap({ who, label, thumb, src, face }) {
   const [o, setO] = useState(false);
   return (<><button className={'idv-t ' + (face ? 'face' : 'doc')} aria-label={`Open ${label} of ${who}`} onClick={() => setO(true)}><img src={thumb || src} alt="" /></button>{o && <SnapModal title={label} src={src} onClose={() => setO(false)} />}</>);
@@ -596,7 +619,7 @@ function IdPanel({ c, fixed }) {
   const P = PROFILE[c.who] || PROFILE.C15812; const bad = c.fail?.id === 'id' && !fixed;
   const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
   return (<div className="idv">
-    <div className="idv-r"><div className="idv-th"><Snap who={c.who} label="Photo ID (Front)" src={`${M}id-${c.id}.jpg`} /><Snap who={c.who} label="Photo ID (Back)" src={`${M}id-back.jpg`} /></div><Verdict ok /></div>
+    <div className="idv-r"><div className="idv-th"><SnapSet who={c.who} title="Photo ID" items={[{ label: 'Photo ID (Front)', src: `${M}id-${c.id}.jpg` }, { label: 'Photo ID (Back)', src: `${M}id-back.jpg` }]} /></div><Verdict ok /></div>
     {fields.map(([l, v]) => { const mis = bad && l === 'Name' && P.idName;
       return (<div key={l} className="idv-f"><div className="idv-fh"><span className="l2">{l}</span><Verdict ok={!mis} /></div>
         <span className="p2 idv-v">{mis ? hl(P.idName, P.name) : v}</span>{mis && <span className="p2 idv-v">{P.name}</span>}</div>); })}
@@ -604,7 +627,7 @@ function IdPanel({ c, fixed }) {
 }
 function FacePanel({ c, fixed }) {
   const bad = c.fail?.id === 'face' && !fixed;
-  return (<div className="idv"><div className="idv-r"><div className="idv-th"><Snap who={c.who} face label="Face Capture from ID" src={`${M}idface-${c.id}.jpg`} /><Snap who={c.who} face label="Live Face Capture" thumb={`${M}av-${c.id}.jpg`} src={`${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg`} /></div><Verdict ok={!bad} /></div></div>);
+  return (<div className="idv"><div className="idv-r"><div className="idv-th"><SnapSet who={c.who} face title="Face comparison" items={[{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', thumb: `${M}av-${c.id}.jpg`, src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }]} /></div><Verdict ok={!bad} /></div></div>);
 }
 /* The five onboarding checks as rows. Each one opens to the capture it was judged on. One open at a time. */
 function CheckRows({ c, rows, fixed }) {
@@ -634,7 +657,7 @@ function Onboard({ c, id, age }) {
   const [st, setSt] = useS(id + '.st', 'open'); const [at, setAt] = useS(id + '.at', 0); const [fixed, setFixed] = useS(id + '.fixed', false);
   const [pick, setPick] = useS(id + '.pick', c.fail ? [c.fail.id] : []);
   useEffect(() => { if (st === 'sent' && now - at >= 6) { setFixed(true); setSt('open'); } }, [now, st, at]);
-  usePending(id, c.who, 'open', st !== 'ok');
+  usePending(id, c.who, c.fail || fixed ? 'open' : 'passive', st !== 'ok');
   const rows = Object.keys(LBL).map(k => (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
   const failed = rows.filter(r => !r.ok);
   const picker = (<div className="confirm"><span className="l2" style={{ color: 'var(--text-primary)' }}>Redo which checks?</span>
@@ -643,7 +666,7 @@ function Onboard({ c, id, age }) {
   const waiting = <span className="p3 muted">Redo sent · waiting</span>;
   return (<><View s={{
     who: c.who, time: c.time, ask: failed.length ? `${failed[0].l} check failed` : 'All checks passed',
-    urgency: st === 'open' || st === 'redo' ? { mode: 'wait', s: age } : null,
+    urgency: (st === 'open' || st === 'redo') && failed.length ? { mode: 'wait', s: age } : null, passive: !failed.length, attention: !!failed.length,
     body: <CheckRows c={c} rows={rows} fixed={fixed} />,
     choices: st === 'sent' ? [] : [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }],
     onChoose: x => setSt(x === 'ok' ? 'ok' : 'redo'),
@@ -665,7 +688,7 @@ function Request({ k, id, age }) {
   const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open');
   usePending(id, d.who, 'open', st === 'open');
   return <View s={{
-    who: d.who, time: d.time, quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason, replyable: true,
+    who: d.who, time: d.time, quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason,
     urgency: st === 'open' ? { mode: 'wait', s: age } : null, summary: d.summary,
     details: () => d.kv.map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
     choices: [{ value: 'yes', label: d.yes, kind: 'primary' }, { value: 'no', label: 'Decline' }], onChoose: setSt,
@@ -683,7 +706,7 @@ function NotSent({ id }) {
 function FellBack({ id, age }) {
   const now = useNow(); const [st, setSt] = useS(id + '.st', 'open');
   usePending(id, 'C15820', 'open', st === 'open');
-  return <View s={{ who: 'C15820', time: '9:02 AM', ask: "Couldn't review room scan", reason: 'Alvy timed out', urgency: st === 'open' ? { mode: 'wait', s: age } : null,
+  return <View s={{ who: 'C15820', time: '9:02 AM', ask: "Couldn't review room scan", reason: 'Alvy timed out', attention: true, urgency: st === 'open' ? { mode: 'wait', s: age } : null,
     body: <div className="ckb" style={{ padding: '0 12px 12px' }}><Pano who="C15820" /></div>,
     choices: [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }], onChoose: setSt,
     done: st === 'ok' ? { text: 'Approved', undo: () => setSt('open') } : st === 'redo' ? { text: 'Redo sent', undo: () => setSt('open') } : null }} />;
@@ -789,7 +812,7 @@ const ucName = Object.fromEntries(UC);
 const fmtT = m => { const h = Math.floor(m / 60), mm = Math.floor(m % 60); return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 function ChatPane({ items }) {
   const ctx = useContext(Ctx); const ui = ctx.ui; const now = ctx.now; const pend = ctx.pend; const speed = ctx.speed; const readAt = ctx.readAt;
-  const thread = ui.thread; const [shown, setShown] = useState(null); const [gtab, setGtab] = useState('todo');
+  const thread = ui.thread; const [shown, setShown] = useState(null); const [gtab, setGtab] = useState('todo'); const [q, setQ] = useState('');
   const [lane, setLane] = useState(null); const [focusId, setFocusId] = useState(undefined);   // focusId: undefined = the lane's first open card, null = nothing open
   const gLog = useRef(null), tLog = useRef(null), gView = useRef(null), tView = useRef(null);
   const visible = items.filter(it => it.appear <= now);
@@ -798,12 +821,13 @@ function ChatPane({ items }) {
   const inTodo = it => isOpen(it) || isLinger(it);
   const tierOf = it => it.tier ?? TIER[it.uc];
   const isRes = it => !it.msg && !!tierOf(it) && (it.uc === 'handled' || (!!pend[it.id] && !pend[it.id].open && !isLinger(it)));
-  const openN = visible.filter(isOpen).length;
-  const oldestIds = new Set(); GROUPS.forEach(([t]) => { const o = visible.filter(it => isOpen(it) && tierOf(it) === t).sort((a, b) => a.appear - b.appear)[0]; if (o) oldestIds.add(o.id); });
+  const isPassive = it => !it.msg && pend[it.id]?.kind === 'passive';
+  const openN = visible.filter(it => isOpen(it) && !isPassive(it)).length;
+  const oldestIds = new Set(); GROUPS.forEach(([t]) => { const o = visible.filter(it => isOpen(it) && !isPassive(it) && tierOf(it) === t).sort((a, b) => a.appear - b.appear)[0]; if (o) oldestIds.add(o.id); });
   const stat = {}; GROUPS.forEach(([t]) => { stat[t] = { n: 0, shown: 0, res: 0, oldest: 0, soonest: Infinity, urgent: false, fresh: false }; });
   visible.forEach(it => { const t = tierOf(it); if (!t) return; const st = stat[t]; const age = now - it.appear;
     if (inTodo(it)) st.shown++; else if (isRes(it)) st.res++;
-    if (isOpen(it)) { st.n++; st.oldest = Math.max(st.oldest, age); st.soonest = Math.min(st.soonest, WINDOW - age); if (pend[it.id].kind === 'urgent') st.urgent = true; if (age < 10 * speed) st.fresh = true; } });
+    if (isOpen(it) && !isPassive(it)) { st.n++; st.oldest = Math.max(st.oldest, age); st.soonest = Math.min(st.soonest, WINDOW - age); if (pend[it.id].kind === 'urgent') st.urgent = true; if (age < 10 * speed) st.fresh = true; } });
   const topTier = GROUPS.map(g => g[0]).find(t => stat[t].shown > 0);
   /* The lane only changes when you pick one, or when the lane you are in has run dry (then it moves to the next one by priority). New alerts never move it. */
   const laneShown = lane == null ? 0 : stat[lane].shown;
@@ -812,14 +836,14 @@ function ChatPane({ items }) {
     if (lane == null ? !!topTier : (pv.lane === lane && pv.shown > 0 && laneShown === 0 && !!topTier)) { setLane(topTier); setFocusId(undefined); } }, [lane, laneShown, topTier]);
   const inLane = it => lane != null && !it.msg && tierOf(it) === lane && (inTodo(it) || isRes(it));
   const laneList = visible.filter(it => lane != null && !it.msg && inTodo(it) && tierOf(it) === lane).sort((a, b) => a.appear - b.appear);
-  const autoFocus = lane == null ? null : (laneList.find(isOpen)?.id ?? null);
+  const autoFocus = lane == null ? null : (laneList.find(it => isOpen(it) && !isPassive(it))?.id ?? null);
   const focus = { id: focusId === undefined ? autoFocus : focusId, set: id => setFocusId(id) };
   useEffect(() => { if (focusId && !laneList.some(it => it.id === focusId)) setFocusId(undefined); }, [focusId, laneList.length]);
   useEffect(() => { const id = focus.id; if (!id || !gLog.current) return; const t = setTimeout(() => { const el = gLog.current && gLog.current.querySelector(`[data-itemid="${id}"]`); if (el && !el.hidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 220); return () => clearTimeout(t); }, [focus.id, lane]);   // wait for the card to finish opening, so its whole height is brought into view
   const pick = t => { setLane(t); setFocusId(undefined); if (gLog.current) gLog.current.scrollTop = 0; };
   /* Arrivals above the open card that you have not seen: if you are scrolled down to the card, a pill says how many and takes you to them. */
   const focusItem = laneList.find(it => it.id === focus.id);
-  const aboveIds = focusItem ? laneList.filter(it => isOpen(it) && it.appear > focusItem.appear).map(it => it.id) : [];
+  const aboveIds = focusItem ? laneList.filter(it => isOpen(it) && !isPassive(it) && it.appear > focusItem.appear).map(it => it.id) : [];
   const [seenAbove, setSeenAbove] = useState([]); const [scrolled, setScrolled] = useState(false);
   const aboveKey = aboveIds.join(',');
   const userMoved = useRef(false);   // once you scroll yourself (or use the pill) the list stops moving the card for you
@@ -887,17 +911,19 @@ function ChatPane({ items }) {
           </>}
           <div className="log" ref={gLog} hidden={gtab !== 'todo'} onScroll={onLogScroll} onWheel={() => { userMoved.current = true; }} onPointerDown={() => { userMoved.current = true; }} onTouchMove={() => { userMoved.current = true; }}>
             {unseenAbove > 0 && scrolled && <div className="newwrap"><button className="newpill" onClick={toNew}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>{unseenAbove} new</button></div>}
-            <Feed list={visible} hide={it => !inLane(it)} order={it => isRes(it) ? 1000000 - Math.round((pend[it.id]?.doneAt ?? it.appear) * 10) : 400000 - Math.round(it.appear * 10)} focus={focus} res={isRes} oldest={it => oldestIds.has(it.id)} />
-            {lane != null && stat[lane].res > 0 && <div className="resdiv" style={{ order: 500000 }}><Divider labelPosition="left">{`Resolved · ${stat[lane].res}`}</Divider></div>}
+            <Feed list={visible} hide={it => !inLane(it)} order={it => isRes(it) ? 1000000 - Math.round((pend[it.id]?.doneAt ?? it.appear) * 10) : (isPassive(it) ? 450000 : 400000) - Math.round(it.appear * 10)} focus={focus} res={isRes} oldest={it => oldestIds.has(it.id)} />
+            {lane != null && stat[lane].res > 0 && <div className="resdiv" style={{ order: 500000 }}><Divider labelPosition="center">{`Resolved · ${stat[lane].res}`}</Divider></div>}
             {laneList.length === 0 && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>{openN === 0 ? 'Nothing needs you' : `Nothing open in ${laneName || 'this queue'}`}</span><span className="p3">{openN === 0 ? 'Alvy is handling everything. New requests appear in the queues above.' : 'Pick another queue above.'}</span></div>}
           </div>
+          {gtab === 'chat' && <div className="csearch"><SearchInput aria-label="Search candidates" placeholder="Search candidate ID" value={q} onValueChange={setQ} /></div>}
           {gtab === 'chat' && <div className="clist" role="list" aria-label="Messages">
             <button className="crow" role="listitem" onClick={() => ui.openThread(ALL)} aria-label="Open the global chat with all candidates">
               <span className="gav"><Icon name="users" size={16} /></span>
               <span className="cx"><span className="l2">All candidates</span><span className="p3 pv">{globalLast ? globalLast.text : 'Broadcast to all 40 candidates'}</span></span>
               {globalLast && <span className="cr"><span className="p4 tm">{globalLast.label}</span></span>}
             </button>
-            {[...talked, ...others].map(r => <Row key={r.w} r={r} />)}
+            {[...talked, ...others].filter(r => r.w.toLowerCase().includes(q.trim().toLowerCase())).map(r => <Row key={r.w} r={r} />)}
+            {q.trim() && ![...talked, ...others].some(r => r.w.toLowerCase().includes(q.trim().toLowerCase())) && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>No candidate matches</span></div>}
           </div>}
         </section>
         <section className="view" ref={tView} aria-label={who ? `Chat with ${who}` : 'Chat'} aria-hidden={!thread}>
@@ -925,7 +951,7 @@ function ChatPane({ items }) {
 /* ---------- the room ---------- */
 function Tiles({ items }) {
   const ctx = useContext(Ctx); const ui = ctx.ui;
-  const state = who => { const p = items.map(it => ctx.pend[it.id]).filter(x => x && x.who === who && x.open); return { n: p.length, urgent: p.some(x => x.kind === 'urgent') }; };
+  const state = who => { const p = items.map(it => ctx.pend[it.id]).filter(x => x && x.who === who && x.open && x.kind !== 'passive'); return { n: p.length, urgent: p.some(x => x.kind === 'urgent') }; };
   return (<div className="tiles">{GRID.map(who => { const s = state(who); const sel = ui.thread === who;
     return (<div key={who} className="tile" data-state={s.n ? (s.urgent ? 'urgent' : 'open') : 'none'} data-selected={sel}>
       <div className="vid"><RtVideoTile name={who} fluid size="sm" media={<img className="media" src={`${M}live-${FACE[who]}.jpg`} alt="" />} nameTag={<RtNameTag name={who} />} /></div>
@@ -941,7 +967,7 @@ function Controls({ variant, setVariant, on, setOn, onReset, onClose, theme, set
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build f</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· build i</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -987,7 +1013,7 @@ function App() {
   const next = items.find(it => it.appear > sim);
   const allOn = UC.every(([k]) => on[k]);
   const [ctlOpen, setCtlOpen] = useState(false); const [chatOpen, setChatOpen] = useState(true);
-  const openEsc = items.filter(it => !it.msg && pend[it.id]?.open).length;
+  const openEsc = items.filter(it => !it.msg && pend[it.id]?.open && pend[it.id].kind !== 'passive').length;
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
