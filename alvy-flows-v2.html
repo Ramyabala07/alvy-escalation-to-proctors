@@ -100,7 +100,8 @@
   .nav-a .ltab { border-radius: 0; padding: 10px 2px; border-bottom: 1px solid var(--border-subtle); }
   .nav-a .ltab:hover:not(:disabled) { background: var(--bg-muted); }
   .nav-a .ltab[aria-pressed="true"] { color: var(--interactive-link); background: none; box-shadow: inset 0 -2px 0 var(--interactive-primary); }
-  .nav-c .ptabs { display: none; }
+  .nav-c .ptabs, .nav-d .ptabs { display: none; }
+  .hesc { position: relative; display: inline-flex; } .hescb { position: absolute; top: 0; right: -2px; pointer-events: none; display: inline-flex; }
   .nav-c .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)) 48px; }
   .ltab:focus-visible { box-shadow: inset 0 0 0 1px var(--interactive-primary); }
   .ltab .li { position: relative; display: inline-flex; }
@@ -264,6 +265,7 @@
   .rrb { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; font-family: inherit; }
   .rrb:hover, .rrb[aria-expanded="true"] { background: var(--bg-muted); } .rrb:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
   .rrb .st { color: var(--success-strong); display: inline-flex; } .rrb .st.auto { color: var(--text-secondary); }
+  .visnote { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-secondary); }
   .tc { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 10px; min-width: 0; }
   .tc-bar { display: flex; align-items: center; gap: 8px; min-height: 24px; }
   .tc-res { padding: 8px 12px 12px; border-top: 1px solid var(--border-subtle); }
@@ -357,7 +359,7 @@
 <script type="text/babel" data-presets="react">
 const { useState, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } = React;
 const { ProgressIndicator, Divider, Tabs, TabList, Tab, Tag, Button, IconButton, Icon, Chip, Badge, Avatar, Checkbox, Modal, Tooltip, DocumentViewer, ChatBubble, ChatInput, ChatHeader,
-        RtPageHeader, RtTimer, RtPushPane, RtVideoTile, RtNameTag, RtVerticalStrip, RtVerticalStripItem, SearchInput, ChatPoll, ChatAlert, ChatAgentCard, ChatIncidentAlert, RtActivityTimeline, RtActivityTimelineItem } = window.TesseraDS;
+        RtPageHeader, RtTimer, RtPushPane, RtVideoTile, RtNameTag, RtVerticalStrip, RtVerticalStripItem, SearchInput, EditableData, ChatPoll, ChatAlert, ChatAgentCard, ChatIncidentAlert, RtActivityTimeline, RtActivityTimelineItem } = window.TesseraDS;
 const M = 'media/';
 
 /* ---------- candidates (sample photos: Unsplash License; ID cards are fake samples) ---------- */
@@ -599,8 +601,9 @@ function Incident({ k, id, age }) {
     choices: allDis ? [] : [{ value: 'dismiss', label: 'Dismiss incident' }],
     onChoose: () => setDis(Object.fromEntries(evs.map(e => [e.id, true]))),
   };
-  if (!open) return <CardRow s={s} onOpen={() => setOpen(true)} />;
-  if (variant === 'tessera') { const e0 = evs[cur]; return (<TWrap s={s} onCollapse={() => setOpen(false)}>
+  const note = <div className="visnote p3">It’s visible only to you <Icon name="eye" size={16} /></div>;
+  if (!open) return <>{<CardRow s={s} onOpen={() => setOpen(true)} />}{note}</>;
+  if (variant === 'tessera') { const e0 = evs[cur]; return (<><TWrap s={s} onCollapse={() => setOpen(false)}>
     <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={e0.label}
       images={[{ src: e0.still, alt: `${d.who}: ${e0.label} at ${e0.time}`, onOpen: () => setClipIt(e0) }]}>{`Incident ${d.n} · ${closed ? 'closed' : 'open'} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'} · ${status}`}</ChatAlert>
     {evs.map((e, i) => <ChatIncidentAlert key={e.id} className={'tc-inc' + (i === cur ? ' on' : '')} candidate={d.who} avatar={av(d.who)} time={e.time} title={e.label} description={e.v}
@@ -608,8 +611,8 @@ function Incident({ k, id, age }) {
       onDismiss={ev => { ev.stopPropagation(); setDis(x => ({ ...x, [e.id]: true })); }} onUndo={ev => { ev.stopPropagation(); setDis(x => ({ ...x, [e.id]: false })); }} />)}
     {!allDis && <div className="tc-act"><Button variant="secondary-gray" onClick={() => s.onChoose()}>Dismiss incident</Button></div>}
     {clipIt && <TModal title={`${clipIt.label} · ${clipIt.time}`} onClose={() => setClipIt(null)}><Clip it={clipIt} /></TModal>}
-  </TWrap>); }
-  return <ItemCtx.Provider value={{ focused: true, open: () => {}, collapse: () => setOpen(false), resolved: false }}><View s={s} /></ItemCtx.Provider>;
+  </TWrap>{note}</>); }
+  return <><ItemCtx.Provider value={{ focused: true, open: () => {}, collapse: () => setOpen(false), resolved: false }}><View s={s} /></ItemCtx.Provider>{note}</>;
 }
 
 /* Interactive 360° room scan (Tessera Real-Time "360 scan"): drag to look around, hotspots mark what was detected, arrows count what is off screen. */
@@ -770,9 +773,9 @@ function Onboard({ c, id, age }) {
 
 const REQ = {
   break: { who: 'C15807', time: '10:14 AM', at: 614, text: 'I feel unwell. Can I take a 5-minute break?', ask: 'Break request · 5 min', reason: 'Outside SOP', summary: '2 of 2 breaks used',
-    kv: [['Breaks used', '2 of 2'], ['Last break', '9:40 · 5 min'], ['Time left', '41 min']], yes: 'Approve' },
+    kv: [['Breaks used', '2 of 2'], ['Last break', '9:40 · 5 min'], ['Time left', '41 min']], yes: 'Approve 3rd break' },
   pause: { who: 'C15815', time: '10:20 AM', at: 620, text: 'My internet keeps dropping. Can you pause my exam until it is stable?', ask: 'Pause request', reason: 'Outside SOP', summary: '1 of 1 pauses used · 3 disconnects',
-    kv: [['Pauses used', '1 of 1'], ['Disconnects', '3 in 10 min'], ['Time left', '35 min']], yes: 'Pause' },
+    kv: [['Pauses used', '1 of 1'], ['Disconnects', '3 in 10 min'], ['Time left', '35 min']], yes: 'Approve 2nd pause' },
   accommodation: { who: 'C15830', time: '10:22 AM', at: 622, text: 'My screen reader is slow on the coding section. Can I get extra time?', ask: 'Extra time request · 15 min', reason: 'New accommodation', summary: 'No approved accommodations',
     kv: [['Approved accommodations', 'None'], ['Asking for', '15 min'], ['Time left', '22 min']], yes: 'Add 15 min' },
 };
@@ -785,7 +788,7 @@ function Request({ k, id, age }) {
     details: () => d.kv.map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
     tess: (SELF) => <TPoll s={SELF} chosen={st === 'open' ? null : st} reply={{ author: d.who, text: d.text }}>
       <span className="tc-q"><strong>{d.ask}</strong>{` · ${d.reason}`}</span><span className="tc-q">{d.kv.map(([a, b]) => `${a}: ${b}`).join(' · ')}</span></TPoll>,
-    choices: [{ value: 'yes', label: d.yes, kind: 'primary' }, { value: 'no', label: 'Decline' }], onChoose: setSt,
+    choices: [{ value: 'yes', label: d.yes, kind: d.reason === 'Outside SOP' ? undefined : 'primary' }, { value: 'no', label: 'Decline' }], onChoose: setSt,   // outside the SOP the policy already said no, so neither answer is pushed
     done: st === 'yes' ? { text: 'Approved', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined', undo: () => setSt('open') } : null,
   }} />;
 }
@@ -919,7 +922,7 @@ const ucName = Object.fromEntries(UC);
 const fmtT = m => { const h = Math.floor(m / 60), mm = Math.floor(m % 60); return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 function ChatPane({ items }) {
   const ctx = useContext(Ctx); const ui = ctx.ui; const now = ctx.now; const pend = ctx.pend; const speed = ctx.speed; const readAt = ctx.readAt; const nav = ctx.nav;
-  const thread = ui.thread; const [shown, setShown] = useState(null); const [gtab, setGtab] = useState('todo'); const [q, setQ] = useState('');
+  const thread = ui.thread; const [shown, setShown] = useState(null); const { gtab, setGtab } = ctx; const [q, setQ] = useState('');
   const [lane, setLane] = useState(null); const [focusId, setFocusId] = useState(undefined);   // focusId: undefined = the lane's first open card, null = nothing open
   const gLog = useRef(null), tLog = useRef(null), gView = useRef(null), tView = useRef(null);
   const visible = items.filter(it => it.appear <= now);
@@ -1023,7 +1026,7 @@ function ChatPane({ items }) {
             {lane != null && stat[lane].res > 0 && <div className="resdiv" style={{ order: 500000 }}><Divider labelPosition="center">{`Resolved · ${stat[lane].res}`}</Divider></div>}
             {laneList.length === 0 && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>{openN === 0 ? 'Nothing needs you' : `Nothing open in ${laneName || 'this queue'}`}</span><span className="p3">{openN === 0 ? 'Alvy is handling everything. New requests appear in the queues above.' : 'Pick another queue above.'}</span></div>}
           </div>
-          {gtab === 'chat' && <div className="csearch"><SearchInput aria-label="Search candidates" placeholder="Search candidate ID" value={q} onValueChange={setQ} /></div>}
+          {gtab === 'chat' && <div className="csearch" onInput={e => e.target.tagName === 'INPUT' && setQ(e.target.value)}><EditableData aria-label="Search candidates" placeholder="Search candidate ID" icon={<Icon name="magnifying-glass" size={20} />} clearable value={q} onValueChange={v => setQ(v || '')} /></div>}
           {gtab === 'chat' && <div className="clist" role="list" aria-label="Messages">
             <button className="crow" role="listitem" onClick={() => ui.openThread(ALL)} aria-label="Open the global chat with all candidates">
               <span className="gav"><Icon name="users" size={16} /></span>
@@ -1075,7 +1078,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V2 · build a</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V2 · build b</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1092,7 +1095,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
     <div className="ctl-sec"><div className="ctl-title"><span className="l2">Check-in approval</span>
       <Tabs variant="primary" value={onb} onValueChange={setOnb}><TabList aria-label="Check-in approval"><Tab value="proctor">Proctor</Tab><Tab value="alvy">Alvy</Tab></TabList></Tabs></div></div>
     <div className="ctl-sec"><div className="ctl-title"><span className="l2">Navigation</span>
-      <Tabs variant="primary" value={nav} onValueChange={setNav}><TabList aria-label="Navigation"><Tab value="a">A</Tab><Tab value="b">B</Tab><Tab value="c">C</Tab></TabList></Tabs></div></div>
+      <Tabs variant="primary" value={nav} onValueChange={setNav}><TabList aria-label="Navigation"><Tab value="a">A</Tab><Tab value="b">B</Tab><Tab value="c">C</Tab><Tab value="d">D</Tab></TabList></Tabs></div></div>
     <div className="ctl-sec"><div className="ctl-title"><span className="l2">Card style</span>
       <Tabs variant="primary" value={variant} onValueChange={setVariant}><TabList aria-label="Card style"><Tab value="card">Card</Tab><Tab value="tessera">Alvy bubble</Tab></TabList></Tabs></div>
       <div className="ctl-title"><span className="l2">Theme</span>
@@ -1108,7 +1111,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
 
 /* ---------- app ---------- */
 function App() {
-  const [variant, setVariant] = useState('tessera'); const [nav, setNav] = useState('b'); const [onb, setOnb] = useState('proctor');
+  const [variant, setVariant] = useState('tessera'); const [nav, setNav] = useState('b'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState('proctor');
   const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
   const [epoch, setEpoch] = useState(0);
   const [sim, setSim] = useState(0); const [playing, setPlaying] = useState(true); const [speed, setSpeed] = useState(2);
@@ -1129,14 +1132,17 @@ function App() {
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return (<Ctx.Provider value={{ now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, onb, chatOn: !!on.chat }}>
+  return (<Ctx.Provider value={{ now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, chatOn: !!on.chat }}>
     <main className="app">
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title="Python Developer assessment · Live proctoring"
         actions={<Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
       <div className="room">
         <div className="grid-area"><Tiles items={items} /></div>
-        <RtPushPane className={'chatpane nav-' + nav} side="right" title="Alvy" width={420} open={chatOpen}
-          actions={<Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip>}>
+        <RtPushPane className={'chatpane nav-' + nav} side="right" title={nav === 'd' && gtab === 'todo' ? 'Alvy escalations' : 'Alvy'} width={420} open={chatOpen}
+          actions={<>{nav === 'd' && <>
+            <Tip label="Chat with Alvy"><span className="hesc"><IconButton icon="message" aria-label={`Chat with Alvy${unreadMsgs ? `, ${unreadMsgs} unread` : ''}`} pressed={gtab !== 'todo'} onClick={() => setGtab('chat')} />{unreadMsgs > 0 && gtab === 'todo' && <span className="hescb"><Badge type="number" color="blue" count={unreadMsgs} /></span>}</span></Tip>
+            <Tip label="Alvy escalations"><span className="hesc"><IconButton icon="bell" aria-label={`Alvy escalations, ${openEsc} open`} pressed={gtab === 'todo'} onClick={() => { ui.closeThread(); setGtab('todo'); }} />{openEsc > 0 && gtab !== 'todo' && <span className="hescb"><Badge type="number" color="blue" count={openEsc} /></span>}</span></Tip></>}
+            <Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip></>}>
           <ChatPane key={epoch + JSON.stringify(on)} items={items} />
         </RtPushPane>
         <RtVerticalStrip position="right" aria-label="Room tools" top={<RtVerticalStripItem badge={openEsc + unreadMsgs > 0 ? <Badge type="dot" color="red" /> : undefined}>
