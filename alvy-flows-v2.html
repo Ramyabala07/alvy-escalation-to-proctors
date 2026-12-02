@@ -1078,7 +1078,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V2 · build b</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V2 · build c</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1111,7 +1111,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
 
 /* ---------- app ---------- */
 function App() {
-  const [variant, setVariant] = useState('tessera'); const [nav, setNav] = useState('b'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState('proctor');
+  const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState('proctor');
   const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
   const [epoch, setEpoch] = useState(0);
   const [sim, setSim] = useState(0); const [playing, setPlaying] = useState(true); const [speed, setSpeed] = useState(2);
