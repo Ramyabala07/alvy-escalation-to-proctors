@@ -1,0 +1,1152 @@
+<meta charset="utf-8">
+<title>Alvy Escalations V2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="tessera/tokens.css">
+<link rel="stylesheet" href="tessera/bundle.css">
+<style>
+  /* Layout: a control bar, then a scaled 1440×900 proctoring room: video grid on the left, a 400px chat push pane on the right
+     whose global and 1:1 views slide past each other over one shared state. Tessera tokens only. */
+  :root { --alvy-grad: linear-gradient(135deg, var(--blue-700), var(--purple-500)); --stage-w: 1440; --stage-h: 900; }
+  html, body { background: var(--bg-muted); }
+  body { margin: 0; font-family: var(--font-sans, Roboto, system-ui, sans-serif); color: var(--text-body); -webkit-font-smoothing: antialiased; }
+  html, body, #root { height: 100%; }
+  body { overflow: hidden; }
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg-surface); }
+  .room { flex: 1; display: flex; min-height: 0; }
+  .grid-area { flex: 1; min-width: 0; background: var(--bg-muted); padding: 16px; display: flex; overflow: hidden; }
+  /* all 20 tiles stay fixed in a 5 x 4 grid that fills the area: no scrolling, no reflow */
+  .tiles { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+  /* prototype controls: a floating panel with three sections (session, card style, scenarios) */
+  .fab { position: fixed; left: 16px; bottom: 16px; z-index: 60; }
+  .ctl { position: fixed; left: 16px; bottom: 16px; z-index: 60; width: min(364px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column;
+         background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); animation: ctlin var(--duration-base) var(--ease-out); }
+  @keyframes ctlin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .ctl { animation: none; } }
+  .ctl-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); }
+  .ctl-head h2 { margin: 0; }
+  .ctl-sec { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+  .ctl-sec + .ctl-sec { border-top: 1px solid var(--border-subtle); }
+  .ctl-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; color: var(--text-primary); }
+  .ctl-title .meta { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .ctl-play { display: flex; align-items: center; gap: 8px; }
+  .ctl-jump { display: flex; flex-direction: column; gap: 6px; }
+  .ctl-beats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ctl-beats .btn, .ctl-beats button { padding-inline: 4px; }
+  .ctl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .ctl-next { color: var(--text-secondary); }
+  .tile { position: relative; min-width: 0; min-height: 0; border-radius: var(--radius-lg); }
+  .tile .vid { position: absolute; inset: 0; pointer-events: none; }
+  .tile .ring { position: absolute; inset: -3px; border-radius: 10px; border: 3px solid transparent; pointer-events: none; z-index: 2; transition: border-color var(--duration-moderate) var(--ease-out); }
+  .tile[data-state="urgent"] .ring { border-color: var(--error-strong); }
+  .tile[data-selected="true"] .ring { border-color: var(--interactive-primary); }
+  .tile img.media { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .cnt { position: absolute; top: 6px; right: 6px; z-index: 3; pointer-events: none; }
+
+  [hidden] { display: none !important; }
+  /* chat pane: give Tessera's pane wrappers a definite height so the feed scrolls and the composer stays visible */
+  .chatpane { grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .chatpane .ts-rt-push-pane__clip, .chatpane .ts-rt-push-pane__frame { min-height: 0; }
+  .ptabs { background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); padding: 0 12px; flex: none; }
+  .ptabs [role="tablist"] { display: flex; width: 100%; }
+  .ptabs [role="tab"] { flex: 1; justify-content: center; }
+  .clist { flex: 1; min-height: 0; overflow: auto; background: var(--bg-surface); }
+  .crow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer; color: var(--text-primary); transition: background var(--duration-fast) var(--ease-out); }
+  .crow + .crow { border-top: 1px solid var(--border-subtle); }
+  .crow:hover { background: var(--bg-muted); }
+  .crow:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .crow .cx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .crow .pv { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crow .cr { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; min-width: 44px; }
+  .crow .cr .tm { color: var(--text-subtle); }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 16px; text-align: center; color: var(--text-secondary); }
+  .asub .avbtn, .bb-who .avbtn { margin-top: 0; display: inline-flex; }
+  /* grouped queue: each header carries its group's state (count + oldest wait / soonest close) and folds the group */
+  .gh { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; cursor: pointer; background: var(--bg-surface); color: var(--text-primary);
+        border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-family: inherit; transition: background var(--duration-fast) var(--ease-out); }
+  .gh:hover { background: var(--bg-elevated); }
+  .gh:focus-visible { box-shadow: var(--focus-ring); }
+  .gh .gl { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+  .gh .gc { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .gh .gt { color: var(--text-subtle); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .gh:hover .gt, .gh:focus-visible .gt { opacity: 1; }
+  .gh .gm { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .gh .gm[data-hot="true"] { color: var(--error-emphasis); }
+  .gh.quiet { background: transparent; border-style: dashed; color: var(--text-secondary); }
+  .gh.quiet:hover { background: var(--bg-surface); }
+  .sect2 { padding: 10px 12px 4px; color: var(--text-subtle); background: var(--bg-muted); border-top: 1px solid var(--border-subtle); }
+  .crow.compact { padding: 6px 12px; }
+  .crow[data-unread="true"] .pv { color: var(--text-primary); font-weight: 500; }
+  .crow[data-unread="true"] .tm { color: var(--interactive-link); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tlab { display: inline-flex; align-items: center; gap: 6px; }
+  .fresh { border-radius: var(--radius-lg); animation: arrive 2.4s var(--ease-out); }
+  @keyframes arrive { from { box-shadow: 0 0 0 3px var(--interactive-primary); } to { box-shadow: 0 0 0 3px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .fresh { animation: none; } }
+  /* queue tabs: one compact row, always on screen, always the same four */
+  .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--bg-elevated); border-radius: var(--radius-lg); padding: 2px; margin: 8px 12px; flex: none; }
+  .ltab { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--radius-md); cursor: pointer; color: var(--text-secondary); font-family: inherit; transition: background var(--duration-fast); }
+  .ltab:hover:not(:disabled) { background: var(--border-subtle); }
+  .ltab[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-sm); }
+  .ltab .lc, .tcount { color: var(--text-subtle); font-weight: 400; font-variant-numeric: tabular-nums; } .ltab .lc { font-size: 10px; line-height: 14px; } .tcount { margin-left: 6px; font-size: 12px; line-height: 18px; }
+  .ltab[aria-pressed="true"] .lc { color: inherit; }
+  .ltab .lcn { font-weight: 400; font-variant-numeric: tabular-nums; } .ltab[aria-pressed="true"] .lcn { font-weight: 500; }
+  .rrow .acard .ah, .rrow .acard .asub { display: none; } .rrow .bb-who, .rrow .bb-body > .ttl { display: none; }
+  .ltab .lb2 { display: inline-flex; } .ltab .lb2:empty { display: none; }
+  .ltab .ldot { width: 6px; height: 6px; border-radius: 50%; background: var(--error-strong); flex: none; }
+  .ltab:disabled { color: var(--text-subtle); opacity: .6; cursor: default; }
+  .nav-a .ptabs { padding: 8px 12px; }
+  .nav-a .lanes { background: var(--bg-surface); border-radius: 0; padding: 0; margin: 0; gap: 0; }
+  .nav-a .ltab { border-radius: 0; padding: 10px 2px; border-bottom: 1px solid var(--border-subtle); }
+  .nav-a .ltab:hover:not(:disabled) { background: var(--bg-muted); }
+  .nav-a .ltab[aria-pressed="true"] { color: var(--interactive-link); background: none; box-shadow: inset 0 -2px 0 var(--interactive-primary); }
+  .nav-c .ptabs { display: none; }
+  .nav-c .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)) 48px; }
+  .ltab:focus-visible { box-shadow: inset 0 0 0 1px var(--interactive-primary); }
+  .ltab .li { position: relative; display: inline-flex; }
+  .ltab .lb { position: absolute; top: -10px; left: 9px; display: inline-flex; animation: bump 900ms var(--ease-out); }
+  .ltab .lt { font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .ltab .lb { animation: none; } }
+  .laneline { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px 8px; background: var(--bg-surface); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .lm2 { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .lm2[data-hot="true"] { color: var(--error-emphasis); }
+  /* activity log lines in a 1:1 chat */
+  .lg { display: flex; align-items: center; gap: 8px; padding: 1px 2px; color: var(--text-secondary); }
+  .lg .lgt { flex: 1; min-width: 0; }
+  .lg .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+  .lg .lgi { width: 20px; height: 20px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; }
+  .lg.incident { color: var(--text-primary); } .lg.incident .lgi { background: var(--warning-surface); color: var(--warning-strong); }
+  .lg.action .lgi { background: var(--purple-surface); color: var(--purple-primary); }
+  .gav { width: 32px; height: 32px; border-radius: 50%; background: var(--bg-accent); color: var(--interactive-link); display: grid; place-items: center; flex: none; }
+  .logmsg { align-self: stretch; display: flex; justify-content: flex-start; }
+  .logmsg > * { max-width: 92%; }
+  /* a card waiting its turn is one line */
+  .crow2 { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-family: inherit; transition: background var(--duration-fast) var(--ease-out); }
+  .crow2:hover { background: var(--bg-muted); }
+  .crow2:focus-visible { box-shadow: var(--focus-ring); }
+  .crow2 .cx { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text-primary); }
+  .crow2 .pv { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crow2 .cr { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .ahb { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; padding: 10px 12px 8px; display: flex; align-items: center; gap: 6px; color: var(--text-secondary); transition: background var(--duration-fast) var(--ease-out); }
+  .ahb:hover { background: var(--bg-muted); }
+  .ahb:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .bbhb { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--text-secondary); border-radius: var(--radius-md); }
+  .bbhb:hover { color: var(--text-primary); }
+  .bbhb .n { color: var(--text-primary); }
+  .tbadge { display: inline-flex; animation: bump 900ms var(--ease-out); }
+  @keyframes bump { 0% { transform: scale(.6); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .tbadge { animation: none; } }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .udot { width: 6px; height: 6px; border-radius: 50%; background: var(--error-strong); display: inline-block; margin-right: 4px; vertical-align: 1px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sect { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--text-primary); padding: 4px 2px 0; }
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 4px 12px; background: var(--bg-accent); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .chatpane .ts-rt-push-pane__body { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .slider { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+  .track { display: flex; width: 200%; height: 100%; transition: transform var(--duration-moderate) var(--ease-in-out); }
+  @media (prefers-reduced-motion: reduce) { .track { transition: none; } }
+  .view { width: 50%; height: 100%; display: flex; flex-direction: column; min-width: 0; }
+  .log { flex: 1; min-height: 0; overflow: auto; background: var(--bg-muted); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; scroll-behavior: smooth; }
+  .sys { display: flex; align-items: center; gap: 6px; color: var(--text-subtle); justify-content: center; text-align: center; }
+  .sent { align-self: flex-end; }
+  .cmsg { display: flex; gap: 8px; align-items: flex-start; }
+  .cm2 { flex-direction: column; gap: 4px; } .cmh { display: flex; align-items: center; gap: 6px; color: var(--text-primary); }
+  .avbtn { all: unset; cursor: pointer; border-radius: 50%; flex: none; margin-top: 2px; }
+  .avbtn:focus-visible { box-shadow: var(--focus-ring); }
+  .newpill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; }
+
+  .alvy-mark { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--alvy-grad); flex: none; }
+  .urg { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .urg[data-hot="true"] { color: var(--error-emphasis); }
+  .grow { flex: 1; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .muted { color: var(--text-subtle); }
+  .ok { color: var(--success-strong); } .bad { color: var(--error-emphasis); }
+  .idlink { all: unset; cursor: pointer; color: var(--interactive-link); }
+  .idlink:hover { text-decoration: underline; }
+  .idlink:focus-visible { box-shadow: var(--focus-ring); border-radius: 4px; }
+
+  /* evidence */
+  .clip { position: relative; background: #000; }
+  .clip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .playbtn { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer; background: rgba(9, 9, 11, .72); display: grid; place-items: center; }
+  .playbtn:hover { background: rgba(9, 9, 11, .86); }
+  .playbtn:focus-visible { box-shadow: var(--focus-ring); }
+  .playbtn svg { width: 18px; height: 18px; margin-left: 3px; fill: #fff; }
+  .clip .stop { position: absolute; right: 8px; bottom: 8px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-subtle); }
+  .zoom { position: relative; border: 0; padding: 0; background: var(--bg-elevated); cursor: zoom-in; display: block; }
+  .zoom img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .zoom .tag { position: absolute; left: 6px; top: 6px; }
+
+  /* detail rows */
+  .r { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
+  .r + .r { border-top: 1px solid var(--border-subtle); }
+  .r .acts { display: flex; justify-content: flex-end; align-items: center; gap: 10px; width: 82px; flex: none; }
+
+  .r .ic { width: 24px; height: 24px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; }
+  .r .ic.ok { background: var(--success-surface); color: var(--success-strong); } .r .ic.bad { background: var(--error-surface); color: var(--error-emphasis); }
+  .r .tx { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .r .tx .l { color: var(--text-primary); } .r .tx .v { color: var(--text-secondary); }
+  .r .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+  .r .tx .l { display: flex; align-items: center; gap: 6px; }
+  .r.sel { }
+  .crow2 .rt { display: flex; align-items: center; gap: 6px; }
+
+  .r.decided .tx .l { color: var(--text-subtle); }
+  .rbtn { all: unset; display: contents; cursor: pointer; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+  .kv + .kv { border-top: 1px solid var(--border-subtle); }
+  .kv .k { color: var(--text-secondary); } .kv .val { color: var(--text-primary); text-align: right; }
+  .ckl { border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
+  .ck + .ck { border-top: 1px solid var(--border-subtle); }
+  .ckh { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 12px; cursor: pointer; transition: background var(--duration-fast) var(--ease-out); }
+  .ckh:hover, .ckh[aria-expanded="true"] { background: var(--bg-muted); }
+  .ckh.static { cursor: default; } .ckh.static:hover { background: none; }
+  .ckh:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .ckh .ic { width: 24px; height: 24px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; }
+  .ckh .ic.ok { background: var(--success-surface); color: var(--success-strong); } .ckh .ic.bad { background: var(--error-surface); color: var(--error-emphasis); }
+  .ckh .tx { display: flex; flex-direction: column; flex: 1; min-width: 0; } .ckh .l { color: var(--text-primary); } .ckh .v { color: var(--text-secondary); } .ckh .badv { color: var(--error-emphasis); }
+  .ckb { padding: 2px 12px 12px; } .ckb > .pair, .ckb > .zoom { border-radius: var(--radius-md); overflow: hidden; }
+  .pano { position: relative; overflow: hidden; border-radius: var(--radius-md); background-color: #18181b; background-repeat: repeat-x; cursor: grab; touch-action: pan-y; user-select: none; }
+  .pano:active { cursor: grabbing; } .pano:focus-visible { box-shadow: var(--focus-ring); }
+  .hsw { position: absolute; transform: translate(-50%, -50%); }
+  .hs { all: unset; box-sizing: border-box; width: 26px; height: 26px; border-radius: 50%; border: 2px solid; background: rgba(9, 9, 11, .35); display: grid; place-items: center; cursor: pointer; }
+  .hs i { width: 8px; height: 8px; border-radius: 50%; background: #fff; display: block; }
+  .hs.ok { border-color: var(--success-border); } .hs.warn { border-color: var(--warning-border); }
+  .hs:hover, .hs[aria-pressed="true"] { background: rgba(9, 9, 11, .6); } .hs:focus-visible { box-shadow: 0 0 0 2px #fff; }
+  .callout { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: var(--radius-md); background: rgba(24, 24, 27, .94); color: #fff; white-space: nowrap; pointer-events: none; z-index: 2; }
+  .callout.below { bottom: auto; top: calc(100% + 8px); } .callout.al { left: 0; transform: none; } .callout.ar { left: auto; right: 0; transform: none; }
+  .callout .ct { display: flex; flex-direction: column; } .callout .p3 { opacity: .7; }
+  .callout .ci.ok { color: var(--success-border); } .callout .ci.warn { color: var(--warning-border); }
+  .pn { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 3; } .pn.l { left: 8px; align-items: flex-start; } .pn.r { right: 8px; align-items: flex-end; }
+  .pc { background: rgba(24, 24, 27, .85); color: #fff; border-radius: var(--radius-md); padding: 4px 8px; }
+  .pexp { position: absolute; top: 8px; right: 8px; z-index: 3; }
+  .bigpano { width: min(880px, 100%); background: var(--bg-surface); border-radius: var(--radius-2xl); padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-xl); } .viewer > .bigpano { width: min(880px, 100%); height: auto; }
+  .bph { display: flex; align-items: center; justify-content: space-between; color: var(--text-primary); } .bph h2 { margin: 0; }
+  .idv { display: flex; flex-direction: column; background: var(--bg-surface); overflow: hidden; }
+  .idv-r { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; } .idv-r + .idv-r, .idv-f { border-top: 1px solid var(--border-subtle); }
+  .idv-th { display: flex; gap: 4px; }
+  .idv-t { all: unset; display: block; cursor: zoom-in; border-radius: var(--radius-sm); overflow: hidden; box-shadow: 0 0 0 1px var(--border-subtle); } .idv-t:hover { box-shadow: 0 0 0 2px var(--interactive-primary); } .idv-t:focus-visible { box-shadow: var(--focus-ring); }
+  .idv-t img { display: block; height: 32px; object-fit: cover; } .idv-t.doc img { width: 50px; } .idv-t.face img { width: 32px; }
+  .idv-f { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; } .idv-fh { display: flex; align-items: center; justify-content: space-between; min-height: 22px; color: var(--text-primary); }
+  .idv-v { color: var(--text-secondary); } .idv-hl { background: var(--error-surface); color: var(--error-emphasis); border-radius: 4px; padding: 0 2px; }
+  .snapm { background: var(--bg-surface); border-radius: var(--radius-2xl); padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-xl); } .viewer > .snapm { width: min(480px, 100%); height: auto; }
+  .snapm img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius-md); background: var(--bg-muted); display: block; }
+  .shot { width: 100%; } .shot img { aspect-ratio: 16 / 9; }
+  .bb-body .ckl { margin: 0 -10px; border-top-color: rgba(255, 255, 255, .2); } .bb-body .ck + .ck { border-top-color: rgba(255, 255, 255, .2); }
+  .bb-body .ckh { padding-inline: 10px; color: inherit; } .bb-body .ckh:hover, .bb-body .ckh[aria-expanded="true"] { background: rgba(255, 255, 255, .14); }
+  .bb-body .ckh.static:hover { background: none; }
+  .bb-body .ckh .l, .bb-body .ckh .v, .bb-body .ckh .badv { color: inherit; } .bb-body .ckh .v { opacity: .8; } .bb-body .ckh .badv { opacity: 1; font-weight: 500; }
+  .bb-body .ckh .ic, .bb-body .ckh .ic.ok, .bb-body .ckh .ic.bad { background: rgba(255, 255, 255, .18); color: inherit; }
+  .bb-body .ckb { padding-inline: 10px; }
+  .confirm { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+
+  /* A · card */
+  .acard { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-base); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .acard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--alvy-grad); }
+  .acard.done { box-shadow: none; } .acard.done::before { opacity: .3; }
+  .ah { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; color: var(--text-secondary); }
+  .acard .ts-chat-bubble__quote { margin: 0 12px 10px; }
+  .asub { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .asub .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .asub .ask { color: var(--text-primary); margin: 0; }
+  .meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--text-secondary); }
+  .hov, .bb-hov, .bb-tog { font-family: inherit; font-size: 12px; line-height: 18px; }
+  .hov { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 12px; cursor: pointer; color: var(--text-primary); font-family: inherit; font-size: 12px; line-height: 18px;
+         border-top: 1px solid var(--border-subtle); transition: background var(--duration-fast) var(--ease-out); }
+  .hov:hover, .hov[aria-expanded="true"] { background: var(--bg-muted); }
+  .hov:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .resdiv { padding: 12px 0 4px; flex: none; }
+  .rrow { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); overflow: hidden; }
+  .rrh { position: relative; display: flex; align-items: center; } .rrh .undo { position: absolute; right: 76px; top: 50%; transform: translateY(-50%); background: var(--bg-muted); border-radius: var(--radius-md); }
+  .rrb { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; font-family: inherit; }
+  .rrb:hover, .rrb[aria-expanded="true"] { background: var(--bg-muted); } .rrb:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .rrb .st { color: var(--success-strong); display: inline-flex; } .rrb .st.auto { color: var(--text-secondary); }
+  .tc { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 10px; min-width: 0; }
+  .tc-bar { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+  .tc-res { padding: 8px 12px 12px; border-top: 1px solid var(--border-subtle); }
+  .tc .ts-chat-agent-card, .tc .ts-chat-incident { width: 100%; max-width: 100%; box-sizing: border-box; }
+  .tc .ts-chat-incident__footer > :not(.ts-chat-incident__status) { display: none; }   /* Ask and Warn are Alvy's now, so the proctor only gets dismiss */
+  .tc .ts-chat-incident__art img { width: 84px; height: 52px; object-fit: cover; border-radius: 6px; display: block; }
+  .tc-inc { cursor: pointer; } .tc-inc.on { box-shadow: inset 3px 0 0 var(--interactive-primary); }
+  .tc-act { display: flex; justify-content: flex-end; }
+  .tc-q { display: block; } .tc-q + .tc-q { margin-top: 4px; opacity: .9; }
+  .tc-tl { padding-left: 4px; } .tc-tli { display: flex; flex-direction: column; } .tc-tli .muted { color: var(--text-secondary); }
+  .tc-thumbs { display: flex; gap: 6px; } .tc-thumbs .idv-t img { width: 56px; height: 40px; }
+  .story { margin: 0; color: var(--text-body); } .acard .story { padding: 0 12px 2px; }
+  .ttl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; } .rsn { color: var(--text-secondary); } .bb-body .rsn { color: rgba(255, 255, 255, .75); }
+  .acard.attn { border-color: color-mix(in srgb, var(--error-strong) 45%, var(--border-subtle)); background: linear-gradient(color-mix(in srgb, var(--error-strong) 12%, var(--bg-surface)), var(--bg-surface) 56px); } .acard.attn::before { background: var(--error-strong); height: 3px; }
+  .crow2.attn { border-color: color-mix(in srgb, var(--error-strong) 45%, var(--border-subtle)); border-top: 3px solid var(--error-strong); background: linear-gradient(color-mix(in srgb, var(--error-strong) 12%, var(--bg-surface)), var(--bg-surface) 40px); }
+  .csearch { padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .snapm.set { gap: 12px; } .viewer > .snapm.set { width: min(940px, 100%); } .snapm .sg { display: grid; gap: 12px; } .snapm .sf { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; } .snapm.set.face img { aspect-ratio: 4 / 3; object-fit: cover; } .snapm .sf figcaption { color: var(--text-primary); }
+  .details .r:has(.rbtn):hover { background: var(--bg-muted); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--radius-md); } .bb-body .r:has(.rbtn):hover { background: rgba(255, 255, 255, .08); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; } .r:has(.rbtn) { transition: background var(--duration-fast); }
+  .rrow.auto { opacity: .4; transition: opacity var(--duration-fast); }
+  .rrow.auto:hover, .rrow.auto:focus-within, .rrow.auto:has(.rrb[aria-expanded="true"]) { opacity: 1; }
+  .rrt { display: flex; flex-direction: column; min-width: 0; flex: 1; } .rrt .l2 { color: var(--text-primary); } .rrm { color: var(--text-secondary); } .rrm.auto { color: var(--text-primary); font-weight: 500; }
+  .rrb .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+  .rrow:hover .undo, .rrow:focus-within .undo { opacity: 1; }
+  .rrow .acard { border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; } .rrow .bb { padding: 8px; }
+  .newwrap { position: sticky; top: 0; height: 0; order: -1; z-index: 6; display: flex; justify-content: center; overflow: visible; }
+  .newpill { all: unset; box-sizing: border-box; margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); background: var(--interactive-primary); color: var(--text-on-primary); font-family: inherit; font-size: 12px; line-height: 18px; font-weight: 500; box-shadow: var(--shadow-md); cursor: pointer; }
+  .newpill:hover { background: var(--interactive-hover); } .newpill:focus-visible { box-shadow: var(--focus-ring), var(--shadow-md); }
+  .undo { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .acard:hover .undo, .acard:focus-within .undo, .bb:hover .undo, .bb:focus-within .undo { opacity: 1; }
+  @media (hover: none) { .undo { opacity: 1; } }
+  .confirm > .row { justify-content: flex-end; }
+  .chk2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .hovrow { display: flex; align-items: center; border-top: 1px solid var(--border-subtle); padding-right: 8px; } .hovrow:hover { background: var(--bg-muted); }
+  .hovrow .hov { border-top: 0; flex: 1; } .hovrow .hov:hover, .hovrow .hov[aria-expanded="true"] { background: none; }
+  .details { display: flex; flex-direction: column; padding: 2px 12px 8px; }
+  .bar { display: flex; gap: 8px; padding: 10px 12px 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--border-subtle); }
+  .status { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+
+  /* B · Alvy bubble + poll (custom, Tessera colours and poll rows as base) */
+  .bb { display: flex; flex-direction: column; gap: 4px; }
+  .bb-h { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+  .bb-h .n { color: var(--text-primary); }
+  .bb-card { display: flex; flex-direction: column; border-radius: var(--radius-xl); overflow: hidden; }
+  .bb-body { background: var(--alvy-grad); color: #fff; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .bb-q { background: rgba(0, 0, 0, .22); border-radius: var(--radius-lg); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .bb-q .a { font-size: 14px; line-height: 18px; font-weight: 500; } .bb-q .b { font-size: 12px; line-height: 16px; opacity: .85; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .bb-who { display: flex; align-items: center; gap: 6px; }
+  .bb-who .idlink { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+  .bb-who .rs { opacity: .85; }
+  .bb-body .clip, .bb-body .pair { border-radius: var(--radius-md); overflow: hidden; }
+  .bb-body .pair { background: rgba(255, 255, 255, .25); }
+  .bb-hov { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius-md); cursor: pointer; font-family: inherit; font-size: 12px; line-height: 18px; }
+  .bb-hov:hover, .bb-hov[aria-expanded="true"] { background: rgba(255, 255, 255, .14); }
+  .bb-hov:focus-visible { box-shadow: 0 0 0 2px #fff; }
+  .bb-body .r .tx .l, .bb-body .r .tx .v, .bb-body .r .tm, .bb-body .kv .k, .bb-body .kv .val, .bb-body .r.decided .tx .l { color: inherit; }
+  .bb-body .r .tx .v, .bb-body .r .tm, .bb-body .kv .k { opacity: .8; }
+  .bb-body .r + .r, .bb-body .kv + .kv { border-top-color: rgba(255, 255, 255, .2); }
+  .bb-body .r .ic, .bb-body .r .ic.ok, .bb-body .r .ic.bad { background: rgba(255, 255, 255, .18); color: inherit; }
+  .bb-body .r.sel { }
+  .bb-body .urg, .bb-body .urg[data-hot="true"] { color: inherit; }
+  .bb-body .urg[data-hot="true"] { font-weight: 500; }
+  .bb-opts { display: flex; flex-direction: column; }
+  .bb-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 10px 12px; cursor: pointer;
+            background: var(--bg-accent); color: var(--text-on-secondary-color); border: 1px solid var(--border-accent-subtle); border-top: 0;
+            font-family: inherit; font-size: 14px; line-height: 20px; font-weight: 500; transition: background var(--duration-fast) var(--ease-out); }
+  .bb-opt:hover { background: var(--bg-accent-elevated); }
+  .bb-opt:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-primary); }
+  .bb-opt.danger { color: var(--error-emphasis); }
+  .bb-opt:last-child { border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+  .bb-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 4px 12px; background: var(--bg-surface);
+               border: 1px solid var(--border-subtle); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); color: var(--text-secondary); }
+  .bb-tog { all: unset; box-sizing: border-box; flex: 1; cursor: pointer; padding: 6px 0; border-radius: var(--radius-md); font-family: inherit; font-size: 12px; line-height: 18px; }
+  .bb-tog:hover { color: var(--text-primary); }
+  .bb-tog:focus-visible { box-shadow: var(--focus-ring); }
+  .bb-pick { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-top: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+  .viewer { position: fixed; inset: 0; background: var(--bg-overlay-primary); display: grid; place-items: center; z-index: 1000; padding: 16px; }
+  .viewer > * { width: min(720px, 100%); height: min(560px, 90vh); }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .gallery figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
+</style>
+
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="tessera/bundle.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useLayoutEffect, createContext, useContext, useMemo } = React;
+const { ProgressIndicator, Divider, Tabs, TabList, Tab, Tag, Button, IconButton, Icon, Chip, Badge, Avatar, Checkbox, Modal, Tooltip, DocumentViewer, ChatBubble, ChatInput, ChatHeader,
+        RtPageHeader, RtTimer, RtPushPane, RtVideoTile, RtNameTag, RtVerticalStrip, RtVerticalStripItem, SearchInput, ChatPoll, ChatAlert, ChatAgentCard, ChatIncidentAlert, RtActivityTimeline, RtActivityTimelineItem } = window.TesseraDS;
+const M = 'media/';
+
+/* ---------- candidates (sample photos: Unsplash License; ID cards are fake samples) ---------- */
+const FACE = {
+  C15809: 'phone1', C15814: 'two1', C15826: 'phone4', C15833: 'two2', C15803: 'phone3', C15817: 'smile', C15828: 'table',
+  C15812: 'smile', C15806: 'desk', C15824: 'two2', C15810: 'phone3', C15821: 'table', C15819: 'two1',
+  C15807: 'phone3', C15815: 'table', C15830: 'desk', C15820: 'phone1', C15822: 'phone4', C15801: 'phone4', C15835: 'desk',
+};
+const GRID = ['C15809', 'C15814', 'C15826', 'C15833', 'C15803', 'C15817', 'C15828', 'C15807', 'C15815', 'C15830', 'C15812', 'C15806', 'C15824', 'C15810', 'C15821', 'C15819', 'C15820', 'C15822', 'C15801', 'C15835'];
+const av = who => `${M}av-${FACE[who]}.jpg`;
+
+/* ---------- shared clock + store (one state for global and 1:1 views) ---------- */
+const Ctx = createContext(null);
+const ItemCtx = createContext(null);   // set when a card is listed in an escalation lane: it says whether this one is the open card
+const useNow = () => useContext(Ctx).now;
+function useS(key, init) {
+  const { store, setStore } = useContext(Ctx);
+  const val = key in store ? store[key] : init;
+  const set = v => setStore(s => ({ ...s, [key]: typeof v === 'function' ? v(key in s ? s[key] : init) : v }));
+  return [val, set];
+}
+function usePending(id, who, kind, open) {
+  const { setPend } = useContext(Ctx);
+  useEffect(() => { setPend(id, { who, kind, open }); }, [id, who, kind, open]);
+}
+const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+
+/* ---------- small pieces ---------- */
+const Tip = ({ label, children }) => <Tooltip content={label}>{children}</Tooltip>;
+const AlvyMark = () => <span className="alvy-mark" aria-hidden="true"><Icon name="sparkle-solid" size={10} /></span>;
+const Urg = ({ u }) => { const ic = useContext(ItemCtx); if (!u) return null; const hot = u.mode === 'left' ? u.s < 60 : (ic ? !!ic.oldest && u.s > 90 : u.s > 120); return ( <Tip label={u.mode === 'left' ? 'Time until this incident closes' : 'Time waiting for you'}><span className="urg p3" tabIndex={0} data-hot={hot}><Icon name="clock" size={12} />{mmss(u.s)}</span></Tip>); };
+const PlayIcon = () => <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>;
+function Clip({ it }) {
+  const [play, setPlay] = useState(false);
+  useEffect(() => setPlay(false), [it.still]);
+  return (<div className="clip"><img src={play && it.clip ? it.clip : it.still} alt={it.alt} />
+    {it.clip && !play && <Tip label="Play clip"><button className="playbtn" onClick={() => setPlay(true)} aria-label={`Play clip: ${it.label} at ${it.time}`}><PlayIcon /></button></Tip>}
+    {it.clip && play && <span className="stop"><Tip label="Stop clip"><IconButton variant="overlay" icon="pause" aria-label="Stop clip" onClick={() => setPlay(false)} /></Tip></span>}</div>);
+}
+function Pair({ who, left, right }) {
+  const [z, setZ] = useState(null);
+  return (<><div className="pair">{[left, right].map(p => <button key={p.label} className="zoom" onClick={() => setZ(p)} aria-label={`Open ${p.label} photo of ${who}`}>
+      <img src={p.src} alt="" /><span className="tag"><Chip color="gray">{p.label}</Chip></span></button>)}</div>
+    {z && ReactDOM.createPortal(<div className="viewer" role="dialog" aria-label={`${who} · ${z.label}`}><DocumentViewer fileName={`${who} · ${z.label}`} onClose={() => setZ(null)} defaultFit="width"><img src={z.src} alt={`${z.label} photo of ${who}`} style={{ width: 640 }} /></DocumentViewer></div>, document.body)}</>);
+}
+const Evidence = ({ s }) => s.evidence?.kind === 'clips' ? <Clip it={s.evidence.items[s.sel ?? 0]} />
+  : s.evidence?.kind === 'pair' ? <Pair who={s.who} left={s.evidence.left} right={s.evidence.right} /> : null;
+const StatusIcon = () => null;   // no check mark on finished cards: the text says what happened
+const detailsOf = (s, ro) => typeof s.details === 'function' ? s.details(ro) : s.details;
+const Row = ({ icon, l, v, tm, bad, neu }) => <><span className={'ic' + (bad ? ' bad' : '')}><Icon name={icon} size={12} /></span><span className="tx"><span className="l2 l">{l}{tm && <span className="p4 tm">{tm}</span>}{neu && <Chip color="blue">New</Chip>}</span>{v && <span className="p3 v">{v}</span>}</span></>;
+
+function AvOpen({ who, size }) {
+  const ui = useContext(Ctx).ui; const a = <Avatar size={size} src={av(who)} name={who} />;
+  return ui.thread === who ? a : <Tip label="Open chat"><button className="avbtn" tabIndex={-1} aria-hidden="true" onClick={() => ui.openThread(who)}>{a}</button></Tip>;
+}
+
+/* ---------- A · card ---------- */
+function CardA({ s, onCollapse, startOpen }) {
+  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
+  const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
+  useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
+  return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '')} aria-label={`${s.ask} ${s.who}`}>
+    {onCollapse && !done
+      ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="p4">{s.time}</span><span className="grow" /><Urg u={s.urgency} /></button></Tip>
+      : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="p4">{s.time}</span><span className="grow" />{!done && <Urg u={s.urgency} />}</div>}
+    <div className="asub"><AvOpen who={s.who} size="sm" />
+      <div className="t"><div className="ttl"><h3 className="l1 ask">{s.ask}</h3>{s.reason && <span className="p3 rsn">{s.reason}</span>}</div>
+        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}</div></div></div>
+    {s.quote && <blockquote className="ts-chat-bubble__quote"><div className="ts-chat-bubble__quote-text">{s.quote.author !== s.who && <span className="ts-chat-bubble__quote-author">{s.quote.author}</span>}<span className="ts-chat-bubble__quote-body">{s.quote.text}</span></div></blockquote>}
+    {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
+    {(!done || open) && (s.body || <Evidence s={s} />)}
+    {!done && s.summary && !s.eventsOpen && <button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+    {done && !s.hideStatus && <div className="hovrow"><button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}><span className="status"><StatusIcon d={s.done} />{s.done.text}</span></button>
+      {s.done.undo && <span className="undo"><Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button></span>}</div>}
+    {open && s.details && <div className="details">{detailsOf(s, done)}</div>}
+    {!done && (s.confirm || s.choices?.length > 0) && <div className="bar">
+      {!s.confirm && s.replyable && ui.thread !== s.who && <Button variant="tertiary-color" onClick={() => replyFrom(s)}>Reply</Button>}
+      {!s.confirm && s.choices.filter(c => c.side === 'left').map(c => <Button key={c.value} variant="secondary-gray" onClick={() => s.onChoose(c.value)}>{c.label}</Button>)}
+      <span className="grow" />
+      {s.confirm || [...s.choices].filter(c => c.side !== 'left').reverse().map(c =>
+        <Button key={c.value} variant={c.kind === 'destructive' ? 'primary' : c.kind || 'secondary-gray'} destructive={c.kind === 'destructive'} onClick={() => s.onChoose(c.value)}>{c.label}</Button>)}</div>}
+  </article>);
+}
+
+/* ---------- B · Alvy bubble + poll ---------- */
+function BubbleB({ s, onCollapse, startOpen }) {
+  const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
+  const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
+  useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
+  const opts = s.confirmOpts || (s.choices || []).map(c => ({ ...c, onClick: () => s.onChoose(c.value) }));
+  const allOpts = !done && !s.pick ? [...opts, ...(s.replyable && !s.confirmOpts && ui.thread !== s.who ? [{ value: 'reply', label: 'Reply', onClick: () => replyFrom(s) }] : [])] : [];
+  return (<div className="bb">
+    {onCollapse && !done
+      ? <Tip label="Collapse"><button className="bb-h bbhb" onClick={onCollapse}><AlvyMark /><span className="l2 n">Alvy (AI)</span><span className="p4">{s.time}</span></button></Tip>
+      : <div className="bb-h"><AlvyMark /><span className="l2 n">Alvy (AI)</span><span className="p4">{s.time}</span></div>}
+    <div className="bb-card">
+      <div className="bb-body">
+        <div className="bb-who p3"><AvOpen who={s.who} size="2xs" />{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}<span className="grow" />{!done && <Urg u={s.urgency} />}</div>
+        <span className="ttl"><span className="l1">{s.ask}</span>{s.reason && <span className="p3 rsn">{s.reason}</span>}</span>
+        {s.quote && <div className="bb-q">{s.quote.author !== s.who && <span className="a">{s.quote.author}</span>}<span className="b">{s.quote.text}</span></div>}
+        {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
+        {(!done || open) && (s.body || <Evidence s={s} />)}
+        {!done && s.summary && !s.eventsOpen && <button className="bb-hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
+        {open && s.details && <div>{detailsOf(s, done)}</div>}
+      </div>
+      {s.pick && !done && <div className="bb-pick">{s.pick}</div>}
+      {allOpts.length > 0 && <div className="bb-opts" role="group" aria-label={s.ask}>{allOpts.map(o =>
+        <button key={o.value} className={'bb-opt' + (o.kind === 'destructive' ? ' danger' : '')} onClick={o.onClick}>{o.icon && <Icon name={o.icon} size={16} />}{o.label}</button>)}</div>}
+      {done && !s.hideStatus && <div className="bb-status p3"><button className="bb-tog" aria-expanded={open} onClick={() => setOpen(o => !o)}><span className="status"><StatusIcon d={s.done} />{s.done.text}</span></button>
+        {s.done.undo && <span className="undo"><Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button></span>}</div>}
+    </div>
+  </div>);
+}
+/* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
+function CardRow({ s, onOpen }) {
+  return (<button className={'crow2' + (s.attention ? ' attn' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+    <Avatar size="xs" src={av(s.who)} name={s.who} />
+    <span className="cx"><span className="l2 rt">{s.ask}{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
+    <span className="cr">{s.urgency && <Urg u={s.urgency} />}</span>
+  </button>);
+}
+/* A finished card that has settled into its queue's Resolved pile: one line, who did what and when; opens to the evidence, read-only. */
+function ResolvedItem({ s, doneAt }) {
+  const v = useContext(Ctx).variant; const [exp, setExp] = useState(false); const d = s.done;
+  const by = d.auto || /Alvy|by you/.test(d.text) ? d.text : d.text + ' by you'; const t = doneAt != null ? fmtT(clockSec(doneAt) / 60) : s.time;
+  return (<div className={'rrow' + (d.auto || d.text === 'Handled by Alvy' ? ' auto' : '')}><div className="rrh">
+    <button className="rrb" aria-expanded={exp} onClick={() => setExp(e => !e)} aria-label={`${s.ask}, ${s.who}. ${by}. ${exp ? 'Hide' : 'Show'} details`}>
+      <span className="rrt"><span className="l2">{s.ask}</span><span className={'p3 rrm' + (d.auto ? ' auto' : '')}>{s.who} · {by}</span></span><span className="p4 tm">{t}</span></button>
+    {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>
+    {exp && (v === 'tessera' && s.tess ? <div className="tc tc-res">{s.tess(s)}</div> : v === 'card' ? <CardA s={s} startOpen /> : <BubbleB s={s} startOpen />)}</div>);
+}
+
+/* ---------- Tessera Chat card style: every card is built from Tessera Chat parts only.
+   Evidence = ChatAlert (red edge, up to two frames) or ChatAgentCard (summary + expandable list).
+   Decision = ChatPoll (Alvy asks, the proctor picks a row). History = RtActivityTimeline. Records = ChatBubble.
+   The thin bar above (candidate, timer, collapse) and the modals are the only additions. ---------- */
+const ALVY_AV = <AlvyMark />;
+function TWrap({ s, onCollapse, children }) {
+  const ui = useContext(Ctx).ui; const done = !!s.done;
+  return (<div className="tc">
+    {(onCollapse || (s.urgency && !done)) && <div className="tc-bar">
+      {ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label="Open chat"><button className="idlink l2" onClick={() => ui.openThread(s.who)}>{s.who}</button></Tip>}
+      <span className="grow" />{!done && <Urg u={s.urgency} />}
+      {onCollapse && <Tip label="Collapse"><IconButton size={20} icon="chevron-up" aria-label="Collapse" onClick={onCollapse} /></Tip>}</div>}
+    {children}
+    {done && s.done.undo && <div className="tc-act"><Button variant="tertiary-color" onClick={s.done.undo}>Undo</Button></div>}
+  </div>);
+}
+function TModal({ title, wide, onClose, children }) {
+  useEffect(() => { const k = e => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  return ReactDOM.createPortal(<div className="viewer" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className={'snapm' + (wide ? ' set' : '')}><div className="bph"><h2 className="h4">{title}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={onClose} /></Tip></div>{children}</div></div>, document.body);
+}
+function TPoll({ s, chosen, reply, children }) {
+  return <ChatPoll author="Alvy (AI)" avatar={ALVY_AV} time={s.time} reply={reply} visibilityNote="Only visible to you"
+    options={(s.choices || []).filter(c => c.value !== 'x').map(c => ({ value: c.value, label: c.label }))}
+    value={chosen ?? null} onValueChange={v => s.onChoose && s.onChoose(v)}>{children}</ChatPoll>;
+}
+function View({ s }) {
+  const v = useContext(Ctx).variant; const ic = useContext(ItemCtx);
+  if (ic && ic.resolved && s.done) return <ResolvedItem s={s} doneAt={ic.doneAt} />;
+  if (ic && !s.done && !ic.focused) return <CardRow s={s} onOpen={ic.open} />;
+  const collapse = ic && !s.done ? ic.collapse : undefined;
+  if (v === 'tessera' && s.tess) return <TWrap s={s} onCollapse={collapse}>{s.tess(s)}</TWrap>;
+  return v === 'card' ? <CardA s={s} onCollapse={collapse} /> : <BubbleB s={s} onCollapse={collapse} />;
+}
+function confirmFor(v, label, onYes, onNo) {
+  return v === 'card' ? { confirm: <div className="row"><Button variant="secondary-gray" onClick={onNo}>Cancel</Button><Button destructive onClick={onYes}>{label}</Button></div> }
+    : { confirmOpts: [{ value: 'cancel', label: 'Cancel', onClick: onNo }, { value: 'yes', label, kind: 'destructive', onClick: onYes }] };
+}
+
+/* =========================================================
+   Use cases
+   ========================================================= */
+const ORD = ['1st', '2nd', '3rd', '4th'];
+const SUS = {
+  phone: { who: 'C15809', head: '3rd phone detected', time: '10:35 AM', at: 635, wait0: 0, reason: '3rd phone · SOP limit', ev: 'sus-phone', label: 'Phone', times: ['10:16', '10:24', '10:35'], icon: 'phone', sum: '3 detections in 19 min', story: 'Alvy assisted at 10:16 and warned at 10:24. The phone appeared again at 10:35.', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
+  people: { who: 'C15814', head: '3rd second person detected', time: '10:46 AM', at: 646, wait0: 130, reason: '3rd second person · SOP limit', ev: 'sus-two', label: 'Second person', times: ['10:21', '10:38', '10:46'], icon: 'user-group', sum: '3 detections · secondary camera', story: 'Alvy assisted at 10:21 and warned at 10:38. A second person appeared again at 10:46.', vals: ['Alvy assisted', 'Alvy warned · Incident 1', 'Incident 2'] },
+  tab: { who: 'C15826', head: '4th tab switch', time: '11:12 AM', at: 672, wait0: 20, reason: '4th tab switch · SOP limit', screens: true, label: 'Other tab', times: ['10:40', '10:52', '11:03', '11:12'], icon: 'arrow-up-right', sum: '4 tab switches · longest 9 s', story: 'Alvy assisted at 10:40 and 10:52, then warned at 11:03. Another tab switch at 11:12.', vals: ['3 s · Alvy assisted', '5 s · Alvy assisted', '7 s · Alvy warned · Incident 1', '9 s · Incident 2'] },
+  idv: { who: 'C15833', head: '3rd failed ID check', time: '11:20 AM', at: 680, wait0: 5, reason: '3rd failed ID check · SOP limit', idv: true, label: 'ID check', times: ['10:58', '11:09', '11:20'], icon: 'user-tag', sum: '41% face match', story: 'Alvy asked for a retry at 10:58 and warned at 11:09. The face still did not match at 11:20.', vals: ['58% match · Alvy asked to retry', '52% match · Alvy warned · Incident 1', '41% match · Incident 2'] },
+};
+function Suspension({ k, id, age }) {
+  const d = SUS[k]; const now = useNow(); const v = useContext(Ctx).variant;
+  const [st, setSt] = useS(id + '.st', 'open'); const [sel, setSel] = useState(null); const [clipIt, setClipIt] = useState(null);
+  usePending(id, d.who, 'urgent', st === 'open');
+  const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
+  const cur = sel ?? d.times.length - 1;
+  return <View s={{
+    who: d.who, time: d.time, ask: d.head, reason: 'SOP limit reached', urgency: st === 'open' ? { mode: 'wait', s: age } : null,
+    evidence: d.idv ? { kind: 'pair', left: { label: 'ID on file', src: `${M}id-two2.jpg` }, right: { label: 'Now', src: `${M}live-table.jpg` } } : { kind: 'clips', items },
+    sel: cur, summary: d.sum, story: d.story, eventsOpen: true,
+    tess: (SELF) => <>
+      <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={d.head}
+        images={items ? items.slice(-2).map(it => ({ src: it.still, alt: it.alt, onOpen: () => setClipIt(it) })) : [{ src: `${M}id-two2.jpg`, alt: 'ID on file' }, { src: `${M}live-table.jpg`, alt: 'Live capture now' }]}>{d.story}</ChatAlert>
+      <RtActivityTimeline className="tc-tl" aria-label={`${d.label} history for ${d.who}`}>{d.times.map((tm, i) => <RtActivityTimelineItem key={i} state={i === d.times.length - 1 ? 'error' : 'warning'}>
+        <span className="tc-tli"><span className="l2">{`${d.label} · ${ORD[i]}`}</span><span className="p3 muted">{`${d.vals[i]} · ${tm}`}</span></span></RtActivityTimelineItem>)}</RtActivityTimeline>
+      <TPoll s={SELF} chosen={st === 'suspended' ? 'suspend' : st === 'declined' ? 'decline' : null}>{`SOP limit reached. Suspend ${d.who}?`}</TPoll>
+      {clipIt && <TModal title={`${clipIt.label} · ${clipIt.time}`} onClose={() => setClipIt(null)}><Clip it={clipIt} /></TModal>}
+    </>,
+    details: () => d.times.map((tm, i) => <div key={i} className={'r' + (items && i === cur ? ' sel' : '')}>{items
+      ? <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${d.label} at ${tm}`}><Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} /></button>
+      : <Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} bad />}</div>),
+    choices: [{ value: 'suspend', label: 'Suspend', kind: 'destructive' }, { value: 'decline', label: 'Decline' }],
+    onChoose: c => setSt(c === 'suspend' ? 'suspended' : 'declined'),
+    done: st === 'suspended' ? { text: 'Suspended by you' } : st === 'declined' ? { text: 'Declined by you', undo: () => setSt('open') } : null,
+  }} />;
+}
+
+const INC = {
+  mixed: { who: 'C15803', n: 1, time: '9:31 AM', at: 571,
+    ev: [{ id: 'a', delay: 0, icon: 'arrow-up-right', label: 'Window focus lost', v: '6 s · Alvy assisted', time: '9:31', still: `${M}scr-5.jpg` },
+         { id: 'b', delay: 25, icon: 'eye-closed-regular', label: 'Face not visible', v: '4 s · Alvy assisted', time: '9:33', still: `${M}inc-face.jpg`, clip: `${M}inc-face.webp` },
+         { id: 'c', delay: 50, icon: 'microphone', label: 'Speech detected', v: '2 s · Alvy assisted', time: '9:35', still: `${M}inc-speech.jpg`, clip: `${M}inc-speech.webp` },
+         { id: 'd', delay: 85, icon: 'microphone', label: 'Speech detected', v: '5 s · Alvy warned', time: '9:36', still: `${M}inc-speech.jpg`, clip: `${M}inc-speech.webp` }] },
+  single: { who: 'C15817', n: 1, time: '9:40 AM', at: 580,
+    ev: [{ id: 'a', delay: 0, icon: 'microphone', label: 'Speech detected', v: '5 s · Alvy assisted', time: '9:40', still: `${M}inc-single.jpg`, clip: `${M}inc-single.webp` },
+         { id: 'b', delay: 120, icon: 'arrow-up-right', label: 'Window focus lost', v: '3 s · Alvy assisted', time: '9:42', still: `${M}scr-2.jpg` }] },
+  closing: { who: 'C15828', n: 1, time: '9:03 AM', at: 543.5,
+    ev: [{ id: 'a', delay: 0, icon: 'eye-closed-regular', label: 'Face not visible', v: '8 s · Alvy assisted', time: '9:03', still: `${M}inc-book.jpg`, clip: `${M}inc-book.webp` }] },
+};
+/* Incidents are Alvy's: it assists and warns on its own, so an incident never waits in Escalations. It lives in the candidate's 1:1 chat as a one-line entry; opening it shows the evidence, and the proctor can dismiss an event (or the whole incident) as a false detection, now or later. Anything not dismissed counts as acknowledged. */
+function Incident({ k, id, age }) {
+  const d = INC[k];
+  const [dis, setDis] = useS(id + '.dis', {}); const [sel, setSel] = useState(null); const [open, setOpen] = useState(false); const [clipIt, setClipIt] = useState(null); const variant = useContext(Ctx).variant;
+  const closed = age >= WINDOW; const evs = d.ev.filter(e => age >= e.delay);
+  const cur = Math.min(sel ?? evs.length - 1, evs.length - 1);
+  const nDis = evs.filter(e => dis[e.id]).length; const allDis = nDis === evs.length;
+  const isNew = evs.some(e => e.delay > 0 && age - e.delay < 10);
+  const status = allDis ? 'Dismissed by you' : nDis ? `${nDis} dismissed by you` : 'Handled by Alvy';
+  const s = {
+    who: d.who, time: d.time, ask: evs[cur].label, reason: `Incident ${d.n} · ${closed ? 'closed' : 'open'}`,
+    rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'} · ${status}`, rowChip: isNew ? 'New event' : null,
+    evidence: { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: cur, eventsOpen: true, hideStatus: true,
+    details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (i === cur ? ' sel' : '') + (dis[e.id] ? ' decided' : '')}>
+      <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={fresh && !dis[e.id]} /></button>
+      <span className="acts">{dis[e.id] ? <Tip label="Undo"><IconButton icon="arrow-rotate-left" aria-label={`Undo dismissing ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: false }))} /></Tip>
+        : <Tip label="Dismiss as false detection"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: true }))} /></Tip>}</span>
+    </div>); }),
+    choices: allDis ? [] : [{ value: 'dismiss', label: 'Dismiss incident' }],
+    onChoose: () => setDis(Object.fromEntries(evs.map(e => [e.id, true]))),
+  };
+  if (!open) return <CardRow s={s} onOpen={() => setOpen(true)} />;
+  if (variant === 'tessera') { const e0 = evs[cur]; return (<TWrap s={s} onCollapse={() => setOpen(false)}>
+    <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={e0.label}
+      images={[{ src: e0.still, alt: `${d.who}: ${e0.label} at ${e0.time}`, onOpen: () => setClipIt(e0) }]}>{`Incident ${d.n} · ${closed ? 'closed' : 'open'} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'} · ${status}`}</ChatAlert>
+    {evs.map((e, i) => <ChatIncidentAlert key={e.id} className={'tc-inc' + (i === cur ? ' on' : '')} candidate={d.who} avatar={av(d.who)} time={e.time} title={e.label} description={e.v}
+      illustration={<img src={e.still} alt="" />} state={dis[e.id] ? 'dismissed' : 'default'} onClick={() => setSel(i)}
+      onDismiss={ev => { ev.stopPropagation(); setDis(x => ({ ...x, [e.id]: true })); }} onUndo={ev => { ev.stopPropagation(); setDis(x => ({ ...x, [e.id]: false })); }} />)}
+    {!allDis && <div className="tc-act"><Button variant="secondary-gray" onClick={() => s.onChoose()}>Dismiss incident</Button></div>}
+    {clipIt && <TModal title={`${clipIt.label} · ${clipIt.time}`} onClose={() => setClipIt(null)}><Clip it={clipIt} /></TModal>}
+  </TWrap>); }
+  return <ItemCtx.Provider value={{ focused: true, open: () => {}, collapse: () => setOpen(false), resolved: false }}><View s={s} /></ItemCtx.Provider>;
+}
+
+/* Interactive 360° room scan (Tessera Real-Time "360 scan"): drag to look around, hotspots mark what was detected, arrows count what is off screen. */
+const PANO = { src: `${M}env-pano.jpg`, ar: 1320 / 440 };
+const HOTSPOTS = [
+  { id: 'win', x: .295, y: .23, ok: true, l: 'Window', d: 'No risk detected' },
+  { id: 'shelf', x: .68, y: .27, ok: true, l: 'Bookshelf', d: 'No risk detected' },
+  { id: 'mon', x: .85, y: .52, ok: true, l: 'Primary monitor', d: '98% confident' },
+  { id: 'dev', x: .90, y: .68, ok: false, l: 'Mobile device', d: 'Verify if powered off' },
+];
+function Pano({ who, extra, height = 200 }) {
+  const hots = extra ? [...HOTSPOTS, { id: 'gap', x: .08, y: .5, ok: false, l: 'Unscanned area', d: 'Not covered by the scan' }] : HOTSPOTS;
+  const box = useRef(null); const [cw, setCw] = useState(376); const [x, setX] = useState(0); const [sel, setSel] = useState(null); const [big, setBig] = useState(false); const drag = useRef(null);
+  const W = height * PANO.ar;
+  useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setCw(el.clientWidth)); ro.observe(el); setCw(el.clientWidth); return () => ro.disconnect(); }, [big]);
+  useEffect(() => { setX(.2 * W); }, [W]);
+  const tween = useRef(0);
+  const go = d => { cancelAnimationFrame(tween.current); const from = x, t0 = performance.now(); const step = t => { const k = Math.min(1, (t - t0) / 320); setX(from + d * (1 - Math.pow(1 - k, 3))); if (k < 1) tween.current = requestAnimationFrame(step); }; tween.current = requestAnimationFrame(step); };
+  const pos = h => { const rel = (((h.x * W - x) % W) + W) % W; return rel > W / 2 ? rel - W : rel; };
+  const left = hots.filter(h => pos(h) < 14).length, right = hots.filter(h => pos(h) > cw - 14).length;
+  const onKey = e => { if (e.key === 'ArrowLeft') { e.preventDefault(); go(-cw * .5); } if (e.key === 'ArrowRight') { e.preventDefault(); go(cw * .5); } };
+  const view = (<div className="pano" ref={box} style={{ height, backgroundImage: `url(${PANO.src})`, backgroundSize: `auto ${height}px`, backgroundPositionX: `${-x}px` }} tabIndex={0} role="group" aria-label={`360° scan of ${who}'s room. Drag or use the arrow keys to look around`} onKeyDown={onKey}
+    onPointerDown={e => { if (e.target.closest('button')) return; cancelAnimationFrame(tween.current); drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); setSel(null); }}
+    onPointerMove={e => { if (drag.current == null) return; const dx = e.clientX - drag.current; drag.current = e.clientX; setX(v => v - dx); }}
+    onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+    {hots.map(h => { const d = pos(h); if (d < 14 || d > cw - 14) return null; const open = sel === h.id;
+      return (<span key={h.id} className="hsw" style={{ left: d, top: `${h.y * 100}%` }}>
+        {open && <span className={'callout' + (h.y < .4 ? ' below' : '') + (d < 90 ? ' al' : d > cw - 90 ? ' ar' : '')}><span className={'ci ' + (h.ok ? 'ok' : 'warn')}><Icon name={h.ok ? 'circle-check' : 'circle-exclamation'} size={14} /></span><span className="ct"><span className="l2">{h.l}</span><span className="p3">{h.d}</span></span></span>}
+        <button className={'hs ' + (h.ok ? 'ok' : 'warn')} aria-label={`${h.l}: ${h.d}`} aria-pressed={open} onClick={() => setSel(open ? null : h.id)}><i /></button></span>); })}
+    <div className="pn l"><Tip label="Look left"><IconButton variant="overlay" shape="round" icon="chevron-left" aria-label="Look left" onClick={() => go(-cw * .6)} /></Tip>{left > 0 && <span className="pc l3">{left} {left === 1 ? 'item' : 'items'}</span>}</div>
+    <div className="pn r"><Tip label="Look right"><IconButton variant="overlay" shape="round" icon="chevron-right" aria-label="Look right" onClick={() => go(cw * .6)} /></Tip>{right > 0 && <span className="pc l3">{right} {right === 1 ? 'item' : 'items'}</span>}</div>
+    {height < 300 && <span className="pexp"><Tip label="Full screen"><IconButton variant="overlay" icon={<ExpandGlyph />} aria-label="Full screen" onClick={() => setBig(true)} /></Tip></span>}
+  </div>);
+  return (<>{view}{big && ReactDOM.createPortal(<div className="viewer" role="dialog" aria-label={`360 scan of ${who}`} onKeyDown={e => e.key === 'Escape' && setBig(false)}>
+    <div className="bigpano"><div className="bph"><h2 className="h4">360 Scan · {who}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={() => setBig(false)} /></Tip></div><Pano who={who} extra={extra} height={400} /></div></div>, document.body)}</>);
+}
+function Shot({ who, label, src }) {
+  const [z, setZ] = useState(false);
+  return (<><button className="zoom shot" onClick={() => setZ(true)} aria-label={`Open ${label} capture of ${who}`}><img src={src} alt="" /></button>
+    {z && ReactDOM.createPortal(<div className="viewer" role="dialog" aria-label={`${who} · ${label}`}><DocumentViewer fileName={`${who} · ${label}`} onClose={() => setZ(false)} defaultFit="width"><img src={src} alt={`${label} capture of ${who}`} style={{ width: 640 }} /></DocumentViewer></div>, document.body)}</>);
+}
+/* ID verification, after the Monitoring Dashboard "ID Verification" panel: the documents and fields it checked, each with a Matched / Mismatch chip.
+   Thumbnails open the snap in a small modal. */
+const PROFILE = {
+  C15812: { name: 'Daniel Reyes', dob: '14 Feb 1998', gender: 'Male', addr: '123 Main St, Los Angeles, CA 90001', doc: 'D1234567', issue: '2022-01-10', exp: '2027-03-15' },
+  C15806: { name: 'Meera Nair', dob: '03 Sep 1996', gender: 'Female', addr: '48 Lake View Rd, Austin, TX 78701', doc: 'D7734021', issue: '2021-06-02', exp: '2027-06-01' },
+  C15824: { name: 'Arjun Patel', idName: 'Arjun K Patel', dob: '21 Jul 1999', gender: 'Male', addr: '9 Harbor Ln, Seattle, WA 98101', doc: 'D5520188', issue: '2023-02-17', exp: '2028-02-16' },
+  C15810: { name: 'Sofia Marin', dob: '11 Dec 1995', gender: 'Female', addr: '77 Oak Ave, Denver, CO 80202', doc: 'D3391045', issue: '2022-08-12', exp: '2027-08-11' },
+  C15821: { name: 'Liam Foster', dob: '30 Apr 2000', gender: 'Male', addr: '5 Pine St, Boston, MA 02108', doc: 'D8812033', issue: '2022-11-05', exp: '2027-11-04' },
+  C15819: { name: 'Nadia Okafor', dob: '08 Jan 1997', gender: 'Female', addr: '210 River Rd, Chicago, IL 60601', doc: 'D2208974', issue: '2021-03-22', exp: '2026-12-21' },
+};
+function SnapModal({ title, src, onClose }) {
+  useEffect(() => { const k = e => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  return ReactDOM.createPortal(<div className="viewer" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="snapm"><div className="bph"><h2 className="h4">{title}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={onClose} /></Tip></div><img src={src} alt={title} /></div></div>, document.body);
+}
+function SnapSet({ who, items, face, title }) {
+  const [o, setO] = useState(false);
+  return (<>{items.map(it => <button key={it.label} className={'idv-t ' + (face ? 'face' : 'doc')} aria-label={`Compare ${title} of ${who}. Opens ${it.label}`} onClick={() => setO(true)}><img src={it.thumb || it.src} alt="" /></button>)}
+    {o && <SnapCompare title={title} face={face} items={items} onClose={() => setO(false)} />}</>);
+}
+function SnapCompare({ title, items, face, onClose }) {
+  useEffect(() => { const k = e => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  return ReactDOM.createPortal(<div className="viewer" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className={'snapm set' + (face ? ' face' : '')}><div className="bph"><h2 className="h4">{title}</h2><Tip label="Close"><IconButton icon="xmark-regular" aria-label="Close" onClick={onClose} /></Tip></div>
+      <div className="sg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>{items.map(it => <figure key={it.label} className="sf"><figcaption className="l2">{it.label}</figcaption><img src={it.src} alt={it.label} /></figure>)}</div></div></div>, document.body);
+}
+function Snap({ who, label, thumb, src, face }) {
+  const [o, setO] = useState(false);
+  return (<><button className={'idv-t ' + (face ? 'face' : 'doc')} aria-label={`Open ${label} of ${who}`} onClick={() => setO(true)}><img src={thumb || src} alt="" /></button>{o && <SnapModal title={label} src={src} onClose={() => setO(false)} />}</>);
+}
+const Verdict = ({ ok }) => <Chip color={ok ? 'green' : 'red'} shape="squared">{ok ? 'Matched' : 'Mismatch'}</Chip>;
+const hl = (found, reg) => found.split(' ').flatMap((w, i) => [i ? ' ' : '', reg.split(' ').includes(w) ? w : <mark key={i} className="idv-hl">{w}</mark>]);
+function IdPanel({ c, fixed }) {
+  const P = PROFILE[c.who] || PROFILE.C15812; const bad = c.fail?.id === 'id' && !fixed;
+  const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
+  return (<div className="idv">
+    <div className="idv-r"><div className="idv-th"><SnapSet who={c.who} title="Photo ID" items={[{ label: 'Photo ID (Front)', src: `${M}id-${c.id}.jpg` }, { label: 'Photo ID (Back)', src: `${M}id-back.jpg` }]} /></div><Verdict ok /></div>
+    {fields.map(([l, v]) => { const mis = bad && l === 'Name' && P.idName;
+      return (<div key={l} className="idv-f"><div className="idv-fh"><span className="l2">{l}</span><Verdict ok={!mis} /></div>
+        <span className="p2 idv-v">{mis ? hl(P.idName, P.name) : v}</span>{mis && <span className="p2 idv-v">{P.name}</span>}</div>); })}
+  </div>);
+}
+function FacePanel({ c, fixed }) {
+  const bad = c.fail?.id === 'face' && !fixed;
+  return (<div className="idv"><div className="idv-r"><div className="idv-th"><SnapSet who={c.who} face title="Face comparison" items={[{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', thumb: `${M}av-${c.id}.jpg`, src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }]} /></div><Verdict ok={!bad} /></div></div>);
+}
+/* The five onboarding checks as rows. Each one opens to the capture it was judged on. One open at a time. */
+function CheckRows({ c, rows, fixed }) {
+  const [open, setOpen] = useState(() => (rows.find(r => !r.ok) || {}).id ?? null);   // the check that failed opens; when all pass, the rows stay closed and open on demand
+  const cap = { id: <IdPanel c={c} fixed={fixed} />, face: <FacePanel c={c} fixed={fixed} />,
+    env: <Pano who={c.who} extra={c.fail?.id === 'env' && !fixed} /> };
+  const inner = r => <><span className={'ic ' + (r.ok ? 'ok' : 'bad')}><Icon name={r.ok ? 'check' : 'xmark-regular'} size={12} /></span>
+      <span className="tx"><span className="l2 l">{r.l}</span><span className={'p3 v' + (r.ok ? '' : ' badv')}>{r.v}</span></span></>;
+  return (<div className="ckl">{rows.map(r => (<div key={r.id} className="ck">
+    {cap[r.id]   // camera and screen are live in the room, so they have nothing to open
+      ? <button className="ckh" aria-expanded={open === r.id} onClick={() => setOpen(o => o === r.id ? null : r.id)} aria-label={`${r.l}: ${r.v}`}>{inner(r)}</button>
+      : <div className="ckh static">{inner(r)}</div>}
+    {open === r.id && cap[r.id] && <div className="ckb">{cap[r.id]}</div>}</div>))}</div>);
+}
+const ONB = [
+  { who: 'C15812', time: '9:00 AM', at: 540, appear: 2, wait0: 0, fail: { id: 'face', v: '62% match · needs 75%' }, id: 'smile', live: 'live-smile-dim' },
+  { who: 'C15806', time: '9:00 AM', at: 540.1, appear: 5, wait0: 0, fail: null, id: 'desk', live: 'live-desk' },
+  { who: 'C15824', time: '9:01 AM', at: 541, appear: 8, wait0: 0, fail: { id: 'id', v: 'Name mismatch' }, id: 'two2', live: 'live-two2' },
+  { who: 'C15810', time: '9:01 AM', at: 541.1, appear: 11, wait0: 0, fail: null, id: 'phone3', live: 'live-phone3' },
+  { who: 'C15821', time: '9:02 AM', at: 542, appear: 15, wait0: 0, fail: null, id: 'table', live: 'live-table' },
+  { who: 'C15819', time: '9:02 AM', at: 542.1, appear: 19, wait0: 0, fail: { id: 'env', v: 'Room scan incomplete' }, id: 'two1', live: 'live-two1' },
+];
+const LBL = { id: 'ID', face: 'Face', env: 'Room' };   // camera and screen share are not part of check-in approval (Sagar, 1 Dec)
+const OKV = { id: 'Matches registration', face: '88% match', env: 'Clear' };
+function Onboard({ c, id, age }) {
+  const now = useNow(); const v = useContext(Ctx).variant; const byAlvy = useContext(Ctx).onb === 'alvy';
+  const [st, setSt] = useS(id + '.st', 'open'); const [at, setAt] = useS(id + '.at', 0); const [fixed, setFixed] = useS(id + '.fixed', false);
+  const [pick, setPick] = useS(id + '.pick', c.fail ? [c.fail.id] : []); const [cmp, setCmp] = useState(null);
+  useEffect(() => { if (st === 'sent' && now - at >= 6) { setFixed(true); setSt('open'); } }, [now, st, at]);
+  usePending(id, c.who, 'open', !byAlvy && st !== 'ok');
+  const rows = Object.keys(LBL).map(k => (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
+  const failed = rows.filter(r => !r.ok);
+
+  // Tessera Chat build: a failed check is a ChatAlert with the two frames that disagree; a clean check-in is a ChatAgentCard whose list holds the checks.
+  const P = PROFILE[c.who] || {};
+  const FRAMES = { face: [{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }],
+    id: [{ label: 'Photo ID (Front)', src: `${M}id-${c.id}.jpg` }, { label: 'Photo ID (Back)', src: `${M}id-back.jpg` }],
+    env: [{ label: '360 scan', src: `${M}env-pano.jpg` }] };
+  const failText = f => f.id === 'id' && P.idName ? `Name on ID “${P.idName}” vs registered “${P.name}”.` : f.v + '.';
+  const tEvidence = () => failed.length
+    ? <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={c.time} title={`${failed[0].l} check failed`}
+        images={FRAMES[failed[0].id].map(f => ({ src: f.src, alt: `${c.who}: ${f.label}`, onOpen: () => setCmp(failed[0].id) }))}>
+        {failText(failed[0])} {rows.filter(r => r.ok).map(r => `${r.l}: ${r.v}`).join(' · ')}</ChatAlert>
+    : <ChatAgentCard badge="All checks passed" supportingText={rows.map(r => `${r.l} ${r.v.toLowerCase()}`).join(' · ')}
+        person={{ name: c.who, role: `Check-in · ${c.time}`, avatar: av(c.who) }}
+        details={{ label: 'View captures', items: rows.map(r => ({ label: `${r.l} · ${r.v}`, badge: 'Passed' })) }}>
+        <div className="tc-thumbs">{['face', 'id', 'env'].map(k => <button key={k} className="idv-t doc" onClick={() => setCmp(k)} aria-label={`Open ${LBL[k]} captures`}><img src={FRAMES[k][0].src} alt="" /></button>)}</div>
+      </ChatAgentCard>;
+  const tCompare = () => cmp && <TModal title={`${LBL[cmp]} · ${c.who}`} wide={FRAMES[cmp].length > 1} onClose={() => setCmp(null)}>
+    {cmp === 'env' ? <Pano who={c.who} extra={c.fail?.id === 'env' && !fixed} /> : <div className="sg" style={{ gridTemplateColumns: `repeat(${FRAMES[cmp].length}, minmax(0, 1fr))` }}>{FRAMES[cmp].map(f => <figure key={f.label} className="sf"><figcaption className="l2">{f.label}</figcaption><img src={f.src} alt={f.label} /></figure>)}</div>}</TModal>;
+  const picker = (<div className="confirm"><span className="l2" style={{ color: 'var(--text-primary)' }}>Redo which checks?</span>
+    <div className="chk2">{rows.map(r => <Checkbox key={r.id} label={r.l} checked={pick.includes(r.id)} onCheckedChange={on => setPick(p => on ? [...p, r.id] : p.filter(x => x !== r.id))} />)}</div>
+    <div className="row"><Button variant="secondary-gray" onClick={() => setSt('open')}>Cancel</Button><Button disabled={!pick.length} onClick={() => { setAt(now); setSt('sent'); }}>{`Redo ${pick.length}`}</Button></div></div>);
+  const waiting = <span className="p3 muted">Redo sent · waiting</span>;
+  if (byAlvy) return <View s={{ who: c.who, time: c.time, ask: failed.length ? `${failed[0].l} check failed` : 'All checks passed', body: <CheckRows c={c} rows={rows} fixed={fixed} />, done: { text: failed.length ? `Alvy asked for a redo` : 'Approved by Alvy', auto: true },
+    tess: () => <>{tEvidence()}<ChatBubble from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={c.time} visibilityNote="Only visible to you">{failed.length ? `I asked ${c.who} to redo the ${failed[0].l.toLowerCase()} check.` : `I approved ${c.who}'s check-in.`}</ChatBubble>{tCompare()}</> }} />;   // Alvy owns approval: passive, nothing for the proctor to do
+  return (<><View s={{
+    who: c.who, time: c.time, ask: failed.length ? `${failed[0].l} check failed` : 'All checks passed',
+    urgency: st === 'open' || st === 'redo' ? { mode: 'wait', s: age } : null, passive: !failed.length, attention: !!failed.length,
+    body: <CheckRows c={c} rows={rows} fixed={fixed} />,
+    tess: (SELF) => <>{tEvidence()}
+      {st === 'sent' ? <ChatBubble from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={c.time}>{`I asked ${c.who} to redo ${pick.map(k => LBL[k]).join(', ')}. Waiting for the new captures.`}</ChatBubble>
+        : <TPoll s={SELF} chosen={st === 'ok' ? 'ok' : st === 'redo' ? 'redo' : null}>{failed.length ? `Approve ${c.who}'s check-in anyway, or ask for a redo?` : `Approve ${c.who}'s check-in?`}</TPoll>}
+      {st === 'redo' && picker}{tCompare()}</>,
+    choices: st === 'sent' ? [] : [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }],
+    onChoose: x => setSt(x === 'ok' ? 'ok' : 'redo'),
+    ...(st === 'redo' ? (v === 'card' ? { confirm: picker } : { pick: picker }) : {}),
+    ...(st === 'sent' ? (v === 'card' ? { confirm: waiting } : { pick: waiting }) : {}),
+    done: st === 'ok' ? { text: 'Approved', undo: () => setSt('open') } : null,
+  }} /></>);
+}
+
+const REQ = {
+  break: { who: 'C15807', time: '10:14 AM', at: 614, text: 'I feel unwell. Can I take a 5-minute break?', ask: 'Break request · 5 min', reason: 'Outside SOP', summary: '2 of 2 breaks used',
+    kv: [['Breaks used', '2 of 2'], ['Last break', '9:40 · 5 min'], ['Time left', '41 min']], yes: 'Approve' },
+  pause: { who: 'C15815', time: '10:20 AM', at: 620, text: 'My internet keeps dropping. Can you pause my exam until it is stable?', ask: 'Pause request', reason: 'Outside SOP', summary: '1 of 1 pauses used · 3 disconnects',
+    kv: [['Pauses used', '1 of 1'], ['Disconnects', '3 in 10 min'], ['Time left', '35 min']], yes: 'Pause' },
+  accommodation: { who: 'C15830', time: '10:22 AM', at: 622, text: 'My screen reader is slow on the coding section. Can I get extra time?', ask: 'Extra time request · 15 min', reason: 'New accommodation', summary: 'No approved accommodations',
+    kv: [['Approved accommodations', 'None'], ['Asking for', '15 min'], ['Time left', '22 min']], yes: 'Add 15 min' },
+};
+function Request({ k, id, age }) {
+  const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open');
+  usePending(id, d.who, 'open', st === 'open');
+  return <View s={{
+    who: d.who, time: d.time, quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason,
+    urgency: st === 'open' ? { mode: 'wait', s: age } : null, summary: d.summary,
+    details: () => d.kv.map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
+    tess: (SELF) => <TPoll s={SELF} chosen={st === 'open' ? null : st} reply={{ author: d.who, text: d.text }}>
+      <span className="tc-q"><strong>{d.ask}</strong>{` · ${d.reason}`}</span><span className="tc-q">{d.kv.map(([a, b]) => `${a}: ${b}`).join(' · ')}</span></TPoll>,
+    choices: [{ value: 'yes', label: d.yes, kind: 'primary' }, { value: 'no', label: 'Decline' }], onChoose: setSt,
+    done: st === 'yes' ? { text: 'Approved', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined', undo: () => setSt('open') } : null,
+  }} />;
+}
+function NotSent({ id }) {
+  const [st, setSt] = useS(id + '.st', 'open');
+  return <View s={{ who: 'C15822', time: '9:45 AM', quote: { author: 'Alvy to C15822', text: 'Please stay on the exam tab. Leaving it again will be reported.' }, ask: "Warning didn't send", reason: 'Candidate offline',
+    summary: 'Tried 2 times', details: () => [['Tried', '2 times'], ['Offline since', '9:44']].map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
+    choices: st === 'sending' ? [{ value: 'x', label: 'Retrying…' }] : [{ value: 'retry', label: 'Retry' }], onChoose: x => { if (x === 'retry') { setSt('sending'); setTimeout(() => setSt('sent'), 1500); } },
+    done: st === 'sent' ? { text: 'Delivered' } : null,
+    tess: (SELF) => <ChatBubble from="agent" author="Alvy (AI) to C15822" avatar={ALVY_AV} time="9:45 AM"
+      status={st === 'sent' ? 'delivered' : st === 'sending' ? 'sending' : 'failed'} statusLabel={st === 'open' ? 'Not delivered · candidate offline, tried 2 times' : undefined}
+      onRetry={() => { setSt('sending'); setTimeout(() => setSt('sent'), 1500); }}>Please stay on the exam tab. Leaving it again will be reported.</ChatBubble> }} />;
+}
+function FellBack({ id, age }) {
+  const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [scan, setScan] = useState(false);
+  usePending(id, 'C15820', 'open', st === 'open');
+  return <View s={{ who: 'C15820', time: '9:02 AM', ask: "Couldn't review room scan", reason: 'Alvy timed out', attention: true, urgency: st === 'open' ? { mode: 'wait', s: age } : null,
+    body: <div className="ckb" style={{ padding: '0 12px 12px' }}><Pano who="C15820" /></div>,
+    choices: [{ value: 'ok', label: 'Approve', kind: 'primary' }, { value: 'redo', label: 'Redo' }], onChoose: setSt,
+    done: st === 'ok' ? { text: 'Approved', undo: () => setSt('open') } : st === 'redo' ? { text: 'Redo sent', undo: () => setSt('open') } : null,
+    tess: (SELF) => <>
+      <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time="9:02 AM" title="Couldn't review room scan"
+        images={[{ src: `${M}env-pano.jpg`, alt: 'C15820 room scan', onOpen: () => setScan(true) }]}>Alvy timed out before it finished checking the 360° scan.</ChatAlert>
+      <TPoll s={SELF} chosen={st === 'open' ? null : st}>Approve C15820's room scan, or ask for a redo?</TPoll>
+      {scan && <TModal title="360 scan · C15820" wide onClose={() => setScan(false)}><Pano who="C15820" /></TModal>}
+    </> }} />;
+}
+const Handled = ({ h }) => <View s={{ who: h.who, time: h.time, quote: h.quote ? { author: h.who, text: h.quote } : null, ask: h.ask, reason: h.reason, done: { text: 'Handled by Alvy' },
+  tess: (SELF) => <ChatBubble from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={h.time} reply={h.quote ? { author: h.who, text: h.quote } : undefined} visibilityNote="Handled by Alvy · only visible to you">{`${h.ask}. ${h.reason}.`}</ChatBubble> }} />;
+function CandMsg({ m }) {
+  const ui = useContext(Ctx).ui;
+  return (<div className="cmsg cm2"><div className="cmh"><Avatar size="2xs" src={av(m.who)} name={m.who} /><span className="l2">{m.who}</span></div>
+    <ChatBubble time={m.time}>{m.text}</ChatBubble></div>);
+}
+
+/* ---------- every item in the session, with its use case and time ---------- */
+const UC = [
+  ['onboarding', 'Onboarding check-ins'], ['incident', 'Incidents'], ['suspension', 'Suspension requests'], ['break', 'Break outside SOP'], ['pause', 'Pause outside SOP'],
+  ['accommodation', 'New accommodation'], ['notsent', 'Message not sent'], ['fellback', "Alvy couldn't act"], ['handled', 'Handled by Alvy'], ['chat', 'Candidate messages'],
+];
+/* A scripted session. `appear` is seconds on the simulation clock; `at` is the session clock (minutes after midnight) shown on cards. */
+const ITEMS = [
+  ...ONB.map((c, i) => ({ id: 'onb' + i, uc: 'onboarding', who: c.who, at: c.at, appear: c.appear, el: (id, age) => <Onboard c={c} id={id} age={age} /> })),
+  { id: 'fell', uc: 'fellback', who: 'C15820', at: 542.5, appear: 22, el: (id, age) => <FellBack id={id} age={age} /> },
+  { id: 'h-acc', uc: 'handled', tier: 2, who: 'C15835', at: 543, appear: 26, el: () => <Handled h={{ who: 'C15835', time: '9:03 AM', ask: 'Added 15 minutes', reason: 'Approved accommodation' }} /> },
+  { id: 'inc-closing', uc: 'incident', who: INC.closing.who, at: INC.closing.at, appear: 30, el: (id, age) => <Incident k="closing" id={id} age={age} /> },
+  { id: 'm0', uc: 'chat', who: 'C15828', at: 560, appear: 45, msg: { text: 'Is rough paper allowed for this section?', time: '9:20 AM' } },
+  { id: 'inc-mixed', uc: 'incident', who: INC.mixed.who, at: INC.mixed.at, appear: 60, el: (id, age) => <Incident k="mixed" id={id} age={age} /> },
+  { id: 'm1', uc: 'chat', who: 'C15803', at: 572, appear: 78, msg: { text: 'I clicked a notification by mistake.', time: '9:32 AM' } },
+  { id: 'inc-single', uc: 'incident', who: INC.single.who, at: INC.single.at, appear: 90, el: (id, age) => <Incident k="single" id={id} age={age} /> },
+  { id: 'm2', uc: 'chat', who: 'C15817', at: 581, appear: 104, msg: { text: 'Sorry, I was reading the question aloud.', time: '9:41 AM' } },
+  { id: 'nsent', uc: 'notsent', who: 'C15822', at: 585, appear: 112, el: id => <NotSent id={id} /> },
+  { id: 'h-break', uc: 'handled', tier: 2, who: 'C15819', at: 602, appear: 120, el: () => <Handled h={{ who: 'C15819', time: '10:02 AM', quote: 'Can I take a short break?', ask: 'Paused for 5 minutes', reason: 'Within SOP · break 1 of 2' }} /> },
+  { id: 'm3', uc: 'chat', who: 'C15807', at: 613, appear: 130, msg: { text: 'Hi, I am not feeling well.', time: '10:13 AM' } },
+  { id: 'req-break', uc: 'break', who: REQ.break.who, at: REQ.break.at, appear: 138, el: (id, age) => <Request k="break" id={id} age={age} /> },
+  { id: 'm4', uc: 'chat', who: 'C15809', at: 617, appear: 150, msg: { text: 'Sorry, it was my alarm going off.', time: '10:17 AM' } },
+  { id: 'req-pause', uc: 'pause', who: REQ.pause.who, at: REQ.pause.at, appear: 165, el: (id, age) => <Request k="pause" id={id} age={age} /> },
+  { id: 'req-accommodation', uc: 'accommodation', who: REQ.accommodation.who, at: REQ.accommodation.at, appear: 176, el: (id, age) => <Request k="accommodation" id={id} age={age} /> },
+  { id: 'm5', uc: 'chat', who: 'C15814', at: 622.5, appear: 182, msg: { text: 'My brother walked in, he has left now.', time: '10:22 AM' } },
+  { id: 'h-resume', uc: 'handled', tier: 2, who: 'C15822', at: 631, appear: 190, el: () => <Handled h={{ who: 'C15822', time: '10:31 AM', quote: "I'm back, please resume.", ask: 'Resumed the exam', reason: 'Within SOP' }} /> },
+  { id: 'sus-phone', uc: 'suspension', who: SUS.phone.who, at: SUS.phone.at, appear: 200, el: (id, age) => <Suspension k="phone" id={id} age={age} /> },
+  { id: 'sus-people', uc: 'suspension', who: SUS.people.who, at: SUS.people.at, appear: 245, el: (id, age) => <Suspension k="people" id={id} age={age} /> },
+  { id: 'm6', uc: 'chat', who: 'C15833', at: 669, appear: 255, msg: { text: 'The light is bad in this room, sorry.', time: '11:09 AM' } },
+  { id: 'sus-tab', uc: 'suspension', who: SUS.tab.who, at: SUS.tab.at, appear: 268, el: (id, age) => <Suspension k="tab" id={id} age={age} /> },
+  { id: 'sus-idv', uc: 'suspension', who: SUS.idv.who, at: SUS.idv.at, appear: 290, el: (id, age) => <Suspension k="idv" id={id} age={age} /> },
+].sort((a, b) => a.appear - b.appear);
+/* the session clock follows the script: it is interpolated between the cards' own timestamps */
+const CLOCK = [[0, 9 * 3600], ...ITEMS.map(it => [it.appear, it.at * 60])];
+const clockSec = t => { for (let i = 1; i < CLOCK.length; i++) if (t <= CLOCK[i][0]) { const [t0, c0] = CLOCK[i - 1], [t1, c1] = CLOCK[i]; return c0 + (c1 - c0) * ((t - t0) / Math.max(1, t1 - t0)); } const [tl, cl] = CLOCK[CLOCK.length - 1]; return cl + (t - tl); };
+/* Activity log: everything that happens to a candidate, in time order. Entries appear when the simulation reaches them.
+   kinds: event (something detected), incident (opened), alvymsg (a message Alvy sent the candidate), action (something Alvy did). Your own decisions show as the cards in the thread. */
+const simAtClock = min => { const c = min * 60; for (let i = 1; i < CLOCK.length; i++) { const [t0, c0] = CLOCK[i - 1], [t1, c1] = CLOCK[i]; if (c <= c1) return c1 === c0 ? t1 : t0 + (t1 - t0) * Math.max(0, (c - c0) / (c1 - c0)); } const [tl, cl] = CLOCK[CLOCK.length - 1]; return tl + (c - cl); };
+const clk = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const E = (who, time, kind, text, o = {}) => ({ who, time, kind, text, ...o, t: o.t != null ? o.t : simAtClock(clk(time)) });
+const LOG = [
+  E('C15809', '10:16', 'event', 'Phone detected · primary camera', { icon: 'phone' }), E('C15809', '10:16', 'alvymsg', 'Please keep your phone away from your desk during the exam.', { label: 'Assisted' }),
+  E('C15809', '10:24', 'event', 'Phone detected · primary camera', { icon: 'phone' }), E('C15809', '10:24', 'incident', 'Incident 1 opened'),
+  E('C15809', '10:24', 'alvymsg', 'This is a formal warning. Phones are not allowed during the exam.', { label: 'Warned' }),
+  E('C15809', '10:35', 'event', 'Phone detected · primary camera', { icon: 'phone' }), E('C15809', '10:35', 'incident', 'Incident 2 opened · suspension requested'),
+  E('C15809', '10:36', 'alvymsg', 'Please put your phone away now. Your exam may be suspended.', { label: 'Warned' }),
+  E('C15814', '10:21', 'event', 'Second person detected · secondary camera', { icon: 'user-group' }), E('C15814', '10:21', 'alvymsg', 'Only you should be in the room during the exam.', { label: 'Assisted' }),
+  E('C15814', '10:38', 'event', 'Second person detected · secondary camera', { icon: 'user-group' }), E('C15814', '10:38', 'incident', 'Incident 1 opened'),
+  E('C15814', '10:38', 'alvymsg', 'This is a formal warning. No one else may be in the room.', { label: 'Warned' }),
+  E('C15814', '10:46', 'event', 'Second person detected · secondary camera', { icon: 'user-group' }), E('C15814', '10:46', 'incident', 'Incident 2 opened · suspension requested'),
+  E('C15826', '10:40', 'event', 'Left the exam tab · 3 s', { icon: 'arrow-up-right' }), E('C15826', '10:40', 'alvymsg', 'Please stay on the exam tab.', { label: 'Assisted' }),
+  E('C15826', '10:52', 'event', 'Left the exam tab · 5 s', { icon: 'arrow-up-right' }), E('C15826', '10:52', 'alvymsg', 'Please stay on the exam tab.', { label: 'Assisted' }),
+  E('C15826', '11:03', 'event', 'Left the exam tab · 7 s', { icon: 'arrow-up-right' }), E('C15826', '11:03', 'incident', 'Incident 1 opened'),
+  E('C15826', '11:03', 'alvymsg', 'This is a formal warning. Leaving the exam tab is not allowed.', { label: 'Warned' }),
+  E('C15826', '11:12', 'event', 'Left the exam tab · 9 s', { icon: 'arrow-up-right' }), E('C15826', '11:12', 'incident', 'Incident 2 opened · suspension requested'),
+  E('C15833', '10:58', 'event', 'ID re-check failed · 58% match', { icon: 'user-tag' }), E('C15833', '10:58', 'alvymsg', 'We could not verify your face. Please face the camera in good light.', { label: 'Assisted' }),
+  E('C15833', '11:09', 'event', 'ID re-check failed · 52% match', { icon: 'user-tag' }), E('C15833', '11:09', 'incident', 'Incident 1 opened'),
+  E('C15833', '11:09', 'alvymsg', 'This is a formal warning. Your identity must be verified to continue.', { label: 'Warned' }),
+  E('C15833', '11:20', 'event', 'ID re-check failed · 41% match', { icon: 'user-tag' }), E('C15833', '11:20', 'incident', 'Incident 2 opened · suspension requested'),
+  /* incident windows: these follow the cards' own arrival times */
+  E('C15803', '9:31', 'incident', 'Incident 1 opened', { t: 60 }), E('C15803', '9:31', 'event', 'Left the exam tab · 6 s', { icon: 'arrow-up-right', t: 60 }),
+  E('C15803', '9:31', 'alvymsg', 'Please stay on the exam tab.', { label: 'Assisted', t: 61 }),
+  E('C15803', '9:33', 'event', 'Face not visible · 4 s', { icon: 'eye-closed-regular', t: 85 }), E('C15803', '9:33', 'alvymsg', 'Please keep your face in view.', { label: 'Assisted', t: 86 }),
+  E('C15803', '9:35', 'event', 'Speech detected · 2 s', { icon: 'microphone', t: 110 }), E('C15803', '9:35', 'alvymsg', 'Please keep the room quiet during the exam.', { label: 'Assisted', t: 111 }),
+  E('C15803', '9:36', 'event', 'Speech detected · 5 s', { icon: 'microphone', t: 145 }), E('C15803', '9:36', 'alvymsg', 'Please stay silent. This is a warning.', { label: 'Warned', t: 146 }),
+  E('C15817', '9:40', 'incident', 'Incident 1 opened', { t: 90 }), E('C15817', '9:40', 'event', 'Speech detected · 5 s', { icon: 'microphone', t: 90 }),
+  E('C15817', '9:40', 'alvymsg', "Please don't speak during the exam.", { label: 'Assisted', t: 91 }), E('C15817', '9:42', 'event', 'Left the exam tab · 3 s', { icon: 'arrow-up-right', t: 210 }), E('C15817', '9:42', 'alvymsg', 'Please stay on the exam tab.', { label: 'Assisted', t: 211 }),
+  E('C15828', '9:03', 'incident', 'Incident 1 opened', { t: 30 }), E('C15828', '9:03', 'event', 'Face not visible · 8 s', { icon: 'eye-closed-regular', t: 30 }),
+  E('C15828', '9:03', 'alvymsg', 'Please keep your face in view.', { label: 'Assisted', t: 31 }),
+  E('C15822', '9:44', 'alvymsg', 'Please stay on the exam tab. Leaving it again will be reported.', { label: 'Warned · not delivered', failed: true, t: 110 }),
+  E('C15822', '10:26', 'action', 'Exam paused · requested by candidate', { icon: 'pause' }),
+  E('C15815', '9:50', 'action', 'Exam paused · pause 1 of 1', { icon: 'pause' }), E('C15815', '9:55', 'action', 'Exam resumed', { icon: 'arrow-rotate-right' }),
+].sort((a, b) => a.t - b.t);
+/* In a 1:1 chat an incident sits under its latest event (and Alvy's reply to it), so it moves down as events join it. */
+const itemT = (it, now) => { if (it.uc !== 'incident') return it.appear; const d = INC[it.id.replace('inc-', '')]; if (!d) return it.appear;
+  const age = Math.max(0, now - it.appear); const last = Math.max(0, ...d.ev.filter(e => age >= e.delay).map(e => e.delay)); return it.appear + last + 1.5; };
+function LogLine({ e }) {
+  const icon = e.icon || (e.kind === 'incident' ? 'flag' : 'sparkle-solid');
+  return (<div className={'lg ' + e.kind}><span className="lgi"><Icon name={icon} size={12} /></span><span className="p3 lgt">{e.text}</span><span className="p4 tm">{e.time}</span></div>);
+}
+
+/* ---------- chat pane: global and 1:1 views slide over one shared state ---------- */
+function Feed({ list, hide, order, focus, res, oldest }) {
+  const ctx = useContext(Ctx); const now = ctx.now; const speed = ctx.speed;
+  return list.map(it => { const age = Math.max(0, now - it.appear);
+    const inner = it.msg ? <CandMsg m={{ who: it.who, ...it.msg }} /> : it.el(it.id, age);
+    return (<div key={it.id} data-itemid={it.id} className={!it.msg && it.uc !== 'handled' && age < 3 * speed ? 'fresh' : undefined} hidden={hide ? hide(it) : false} style={order ? { order: order(it) } : undefined}>
+      {focus && !it.msg ? <ItemCtx.Provider value={{ focused: focus.id === it.id, open: () => focus.set(it.id), collapse: () => focus.set(null), resolved: !!res && res(it), oldest: !!oldest && oldest(it), doneAt: ctx.pend[it.id]?.doneAt }}>{inner}</ItemCtx.Provider> : inner}</div>); });
+}
+/* Escalations: four lanes ranked by who is blocked right now. Inside a lane the newest arrival sits on top, above the card you are working on; the oldest open card is the one that opens first. */
+const TIER = { suspension: 1, break: 2, pause: 2, accommodation: 2, onboarding: 3, fellback: 3 };   // incidents and failed sends are Alvy's: they live in the 1:1 chat, not in Escalations
+const GROUPS = [[1, 'Suspensions', 'ban'], [2, 'Requests', 'message-question'], [3, 'Check-ins', 'clipboard-list-check']];
+const LINGER = 6;   // seconds a finished card stays open in its queue (with Undo) before it settles into that queue's Resolved pile
+const WINDOW = 360; // an incident stays open for 6 minutes
+const ALL = '__all__';   // the global chat: broadcast only. What you send goes to every candidate and is copied into each 1:1 thread; candidate replies never appear here
+const ucName = Object.fromEntries(UC);
+const fmtT = m => { const h = Math.floor(m / 60), mm = Math.floor(m % 60); return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+function ChatPane({ items }) {
+  const ctx = useContext(Ctx); const ui = ctx.ui; const now = ctx.now; const pend = ctx.pend; const speed = ctx.speed; const readAt = ctx.readAt; const nav = ctx.nav;
+  const thread = ui.thread; const [shown, setShown] = useState(null); const [gtab, setGtab] = useState('todo'); const [q, setQ] = useState('');
+  const [lane, setLane] = useState(null); const [focusId, setFocusId] = useState(undefined);   // focusId: undefined = the lane's first open card, null = nothing open
+  const gLog = useRef(null), tLog = useRef(null), gView = useRef(null), tView = useRef(null);
+  const visible = items.filter(it => it.appear <= now);
+  const isOpen = it => !it.msg && !!pend[it.id]?.open;
+  const isLinger = it => { const p = !it.msg && pend[it.id]; return !!p && !p.open && p.doneAt != null && now - p.doneAt < LINGER * speed; };
+  const inTodo = it => isOpen(it) || isLinger(it);
+  const tierOf = it => it.tier ?? TIER[it.uc];
+  const isRes = it => !it.msg && !!tierOf(it) && (it.uc === 'handled' || (it.uc === 'onboarding' && ctx.onb === 'alvy') || (!!pend[it.id] && !pend[it.id].open && !isLinger(it)));
+  const isPassive = it => !it.msg && pend[it.id]?.kind === 'passive';
+  const openN = visible.filter(it => isOpen(it) && !isPassive(it)).length;
+  const oldestIds = new Set(); GROUPS.forEach(([t]) => { const o = visible.filter(it => isOpen(it) && !isPassive(it) && tierOf(it) === t).sort((a, b) => a.appear - b.appear)[0]; if (o) oldestIds.add(o.id); });
+  const stat = {}; GROUPS.forEach(([t]) => { stat[t] = { n: 0, shown: 0, res: 0, oldest: 0, soonest: Infinity, urgent: false, fresh: false }; });
+  visible.forEach(it => { const t = tierOf(it); if (!t) return; const st = stat[t]; const age = now - it.appear;
+    if (inTodo(it)) st.shown++; else if (isRes(it)) st.res++;
+    if (isOpen(it) && !isPassive(it)) { st.n++; st.oldest = Math.max(st.oldest, age); st.soonest = Math.min(st.soonest, WINDOW - age); if (pend[it.id].kind === 'urgent') st.urgent = true; if (age < 10 * speed) st.fresh = true; } });
+  const topTier = GROUPS.map(g => g[0]).find(t => stat[t].shown > 0);
+  /* The lane only changes when you pick one, or when the lane you are in has run dry (then it moves to the next one by priority). New alerts never move it. */
+  const laneShown = lane == null ? 0 : stat[lane].shown;
+  const prevLane = useRef({ lane: null, shown: 0 });
+  useEffect(() => { const pv = prevLane.current; prevLane.current = { lane, shown: laneShown };
+    if (lane == null ? !!topTier : (pv.lane === lane && pv.shown > 0 && laneShown === 0 && !!topTier)) { setLane(topTier); setFocusId(undefined); } }, [lane, laneShown, topTier]);
+  const inLane = it => lane != null && !it.msg && tierOf(it) === lane && (inTodo(it) || isRes(it));
+  const laneList = visible.filter(it => lane != null && !it.msg && inTodo(it) && tierOf(it) === lane).sort((a, b) => a.appear - b.appear);
+  const autoFocus = null;   // nothing opens by itself: every card starts collapsed until the proctor opens it
+  const focus = { id: focusId === undefined ? autoFocus : focusId, set: id => setFocusId(id) };
+  useEffect(() => { if (focusId && !laneList.some(it => it.id === focusId)) setFocusId(undefined); }, [focusId, laneList.length]);
+  useEffect(() => { const id = focus.id; if (!id || !gLog.current) return; const t = setTimeout(() => { const el = gLog.current && gLog.current.querySelector(`[data-itemid="${id}"]`); if (el && !el.hidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 220); return () => clearTimeout(t); }, [focus.id, lane]);   // wait for the card to finish opening, so its whole height is brought into view
+  const pick = t => { setLane(t); setFocusId(undefined); if (gLog.current) gLog.current.scrollTop = 0; };
+  /* Arrivals above the open card that you have not seen: if you are scrolled down to the card, a pill says how many and takes you to them. */
+  const focusItem = laneList.find(it => it.id === focus.id);
+  const aboveIds = focusItem ? laneList.filter(it => isOpen(it) && !isPassive(it) && it.appear > focusItem.appear).map(it => it.id) : [];
+  const [seenAbove, setSeenAbove] = useState([]); const [scrolled, setScrolled] = useState(false);
+  const aboveKey = aboveIds.join(',');
+  const userMoved = useRef(false);   // once you scroll yourself (or use the pill) the list stops moving the card for you
+  useEffect(() => { setSeenAbove(aboveIds); userMoved.current = false; }, [lane, focus.id]);
+  useEffect(() => { if (!gLog.current || gLog.current.scrollTop <= 8) setSeenAbove(aboveIds); }, [aboveKey]);
+  const unseenAbove = aboveIds.filter(id => !seenAbove.includes(id)).length;
+  const onLogScroll = e => { const st = e.currentTarget.scrollTop; setScrolled(st > 8); if (st <= 8) { setSeenAbove(aboveIds); noAnchor.current = 0; } };
+  const noAnchor = useRef(0);   // while the pill is taking you to the top, don't fight the scroll
+  const toNew = () => { userMoved.current = true; noAnchor.current = Date.now() + 5000; gLog.current && gLog.current.scrollTo({ top: 0, behavior: 'smooth' }); setSeenAbove(aboveIds); };
+  /* New arrivals stack above the open card. If you are looking at that card, keep it where it is (scroll anchoring), so an arrival never pushes it out from under your eyes. */
+  const anchor = useRef(null);
+  useLayoutEffect(() => { const box = gLog.current; const id = focus.id; if (!box || box.hidden || !id) { anchor.current = null; return; }
+    const el = box.querySelector(`[data-itemid="${id}"]`); if (!el || el.hidden) { anchor.current = null; return; }
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop; const pv = anchor.current;
+    if (pv && pv.id === id && pv.lane === lane && pv.seen && pv.down && Math.abs(top - pv.top) > 1 && Date.now() > noAnchor.current) box.scrollTop += top - pv.top;
+    else if (pv && pv.id === id && pv.lane === lane && pv.seen && !userMoved.current && Date.now() > noAnchor.current) {   // at the top of the list: arrivals push the card down; once its bottom would leave the pane, scroll just enough to keep all of it in view
+      const rb = el.getBoundingClientRect(), bb = box.getBoundingClientRect(), over = rb.bottom - (bb.bottom - 8); if (over > 1 && rb.height < box.clientHeight - 16) box.scrollTop += over; }
+    const vis = el.getBoundingClientRect().top - box.getBoundingClientRect().top; anchor.current = { id, lane, top, seen: vis >= -4 && vis < box.clientHeight - 24, down: box.scrollTop > 8 }; });
+  /* Messages: one inbox of candidates. Only candidate messages create unread. */
+  const msgs = ctx.chatOn ? visible.filter(it => it.msg) : [];
+  const unread = w => msgs.filter(m => m.who === w && m.appear > (readAt[w] ?? -1)).length;
+  const unreadTotal = GRID.reduce((a, w) => a + unread(w), 0);
+  const lastB = ui.sent.filter(m => m.to === ALL).slice(-1)[0];
+  const globalLast = lastB ? { text: 'You: ' + lastB.text, label: fmtT(clockSec(lastB.t) / 60) } : null;
+  const convs = GRID.map(w => {
+    const c = msgs.filter(m => m.who === w).slice(-1)[0]; const mine = ui.sent.filter(m => m.to === w || m.to === ALL).slice(-1)[0];
+    const cT = c ? c.appear : -1, mT = mine ? mine.t : -1;
+    const last = !c && !mine ? null : (mT > cT ? { text: 'You: ' + mine.text, t: mT, label: fmtT(clockSec(mT) / 60) } : { text: c.msg.text, t: cT, label: c.msg.time });
+    return { w, last, n: unread(w) };
+  });
+  const talked = convs.filter(r => r.last).sort((a, b) => ((b.n > 0) - (a.n > 0)) || b.last.t - a.last.t);
+  const others = convs.filter(r => !r.last).sort((a, b) => a.w.localeCompare(b.w));
+  useEffect(() => { if (thread) setShown(thread); else { const t = setTimeout(() => setShown(null), 320); return () => clearTimeout(t); } }, [thread]);
+  useEffect(() => { if (gLog.current) gLog.current.scrollTop = 0; }, [gtab]);
+  useEffect(() => { if (gView.current) gView.current.inert = !!thread; if (tView.current) tView.current.inert = !thread; if (thread) requestAnimationFrame(() => { if (tLog.current) tLog.current.scrollTop = tLog.current.scrollHeight; }); }, [thread]);
+  useEffect(() => { if (thread && thread !== ALL) ui.markRead(thread); }, [thread, msgs.length]);
+  useEffect(() => { const el = tLog.current; if (thread && el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); }, [visible.length, ui.sent.length]);
+  const who = thread || shown;
+  const threadEntries = who === ALL ? ui.sent.filter(m => m.to === ALL).map(m => ({ t: m.t, k: 'sent', m })) : who ? [
+    ...LOG.filter(e => e.who === who && e.t <= now).map(e => ({ t: e.t, k: 'log', e })),
+    ...visible.filter(it => it.who === who).map(it => ({ t: itemT(it, now), k: 'item', it })),
+    ...ui.sent.filter(m => m.to === who || m.to === ALL).map(m => ({ t: m.t, k: 'sent', m })),
+  ].sort((a, b) => a.t - b.t) : [];
+  const sentFor = w => ui.sent.filter(m => m.to === w).map((m, i) => <div key={i} className="sent"><ChatBubble from="sent" time="now" status="delivered" reply={m.quote ? { author: m.quote.author, text: m.quote.text } : undefined}>{m.text}</ChatBubble></div>);
+  const Row = ({ r }) => (<button className="crow" data-unread={r.n > 0} role="listitem" onClick={() => ui.openThread(r.w)} aria-label={`Open chat with ${r.w}${r.n ? `, ${r.n} unread` : ''}`}>
+    <Avatar size="sm" src={av(r.w)} name={r.w} />
+    <span className="cx"><span className="l2">{r.w}</span>{r.last ? <span className="p3 pv">{r.last.text}</span> : <span className="p3 pv" style={{ color: 'var(--text-subtle)' }}>No messages yet</span>}</span>
+    {r.last && <span className="cr"><span className="p4 tm">{r.last.label}</span>{r.n > 0 && <Badge type="number" color="blue" count={r.n} />}</span>}
+  </button>);
+  const laneName = (GROUPS.find(g => g[0] === lane) || [])[1];
+  return (<>
+    <div className="slider">
+      <div className="track" style={{ transform: thread ? 'translateX(-50%)' : 'translateX(0)' }}>
+        <section className="view" ref={gView} aria-label="Chat pane" aria-hidden={!!thread}>
+          <div className="ptabs"><Tabs variant={nav === 'a' ? 'primary' : 'secondary'} value={gtab} onValueChange={setGtab}><TabList aria-label="Chat views">
+            <Tab value="todo"><span className="tlab">Escalations{openN > 0 && <span className="tcount"><Badge type="number" color="blue" count={openN} label={`${openN} open`} /></span>}</span></Tab>
+            <Tab value="chat"><span className="tlab">Messages{unreadTotal > 0 && <span className="tcount" key={unreadTotal}><Badge type="number" color="blue" count={unreadTotal} label={`${unreadTotal} unread`} /></span>}</span></Tab></TabList></Tabs></div>
+          {(gtab === 'todo' || nav === 'c') && <>
+            <div className="lanes" role="group" aria-label="Queues">
+              {GROUPS.map(([t, l, icon]) => { const st = stat[t]; return (
+                <button key={t} className="ltab" aria-pressed={lane === t && (nav !== 'c' || gtab === 'todo')} disabled={st.shown === 0 && st.res === 0} onClick={() => { setGtab('todo'); pick(t); }} aria-label={`${l}, ${st.n} open${st.urgent ? ', urgent' : ''}`}>
+                  <span className="lt">{l}{st.n > 0 && <span className="lcn" key={st.n}> ({st.n})</span>}</span>
+                  </button>); })}
+              {nav === 'c' && <button className="ltab lmsg" aria-pressed={gtab === 'chat'} onClick={() => setGtab('chat')} aria-label={`Messages${unreadTotal ? `, ${unreadTotal} unread` : ''}`}><Icon name="message" size={16} />{unreadTotal > 0 && <span className="lt lcn">({unreadTotal})</span>}</button>}
+            </div>
+          </>}
+          <div className="log" ref={gLog} hidden={gtab !== 'todo'} onScroll={onLogScroll} onWheel={() => { userMoved.current = true; }} onPointerDown={() => { userMoved.current = true; }} onTouchMove={() => { userMoved.current = true; }}>
+            {unseenAbove > 0 && scrolled && <div className="newwrap"><button className="newpill" onClick={toNew}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>{unseenAbove} new</button></div>}
+            <Feed list={visible} hide={it => !inLane(it)} order={it => isRes(it) ? 1000000 - Math.round((pend[it.id]?.doneAt ?? it.appear) * 10) : (isPassive(it) ? 450000 : 400000) - Math.round(it.appear * 10)} focus={focus} res={isRes} oldest={it => oldestIds.has(it.id)} />
+            {lane != null && stat[lane].res > 0 && <div className="resdiv" style={{ order: 500000 }}><Divider labelPosition="center">{`Resolved · ${stat[lane].res}`}</Divider></div>}
+            {laneList.length === 0 && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>{openN === 0 ? 'Nothing needs you' : `Nothing open in ${laneName || 'this queue'}`}</span><span className="p3">{openN === 0 ? 'Alvy is handling everything. New requests appear in the queues above.' : 'Pick another queue above.'}</span></div>}
+          </div>
+          {gtab === 'chat' && <div className="csearch"><SearchInput aria-label="Search candidates" placeholder="Search candidate ID" value={q} onValueChange={setQ} /></div>}
+          {gtab === 'chat' && <div className="clist" role="list" aria-label="Messages">
+            <button className="crow" role="listitem" onClick={() => ui.openThread(ALL)} aria-label="Open the global chat with all candidates">
+              <span className="gav"><Icon name="users" size={16} /></span>
+              <span className="cx"><span className="l2">All candidates</span><span className="p3 pv">{globalLast ? globalLast.text : 'Broadcast to all 40 candidates'}</span></span>
+              {globalLast && <span className="cr"><span className="p4 tm">{globalLast.label}</span></span>}
+            </button>
+            {[...talked, ...others].filter(r => r.w.toLowerCase().includes(q.trim().toLowerCase())).map(r => <Row key={r.w} r={r} />)}
+            {q.trim() && ![...talked, ...others].some(r => r.w.toLowerCase().includes(q.trim().toLowerCase())) && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>No candidate matches</span></div>}
+          </div>}
+        </section>
+        <section className="view" ref={tView} aria-label={who ? `Chat with ${who}` : 'Chat'} aria-hidden={!thread}>
+          {who && (who === ALL ? <ChatHeader size="sm" title="All candidates" icon={<Icon name="users" size={16} />} onBack={ui.closeThread} backLabel="Back" /> : <ChatHeader size="sm" title={who} avatar={av(who)} onBack={ui.closeThread} backLabel="Back" />)}
+          <div className="log" ref={tLog}>
+            {who && threadEntries.map((x, i) => x.k === 'log'
+              ? (x.e.kind === 'alvymsg'
+                ? <div key={'l' + i} className="logmsg"><ChatBubble from="agent" author={`Alvy (AI) · ${x.e.label}`} time={x.e.time}>{x.e.text}</ChatBubble></div>
+                : <LogLine key={'l' + i} e={x.e} />)
+              : x.k === 'item' ? <div key={x.it.id}><Feed list={[x.it]} /></div>
+              : <div key={'s' + i} className="sent"><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : undefined} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}>{x.m.text}</ChatBubble></div>)}
+            {who && threadEntries.length === 0 && (who === ALL
+              ? <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>No broadcasts yet</span><span className="p3">What you write here goes to all 40 candidates. Replies come in each candidate's own chat.</span></div>
+              : <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>No activity yet</span><span className="p3">Events, Alvy's messages and your actions for {who} are logged here. You can still write to them.</span></div>)}
+          </div>
+        </section>
+      </div>
+    </div>
+    {!!thread && <ChatInput placeholder={thread === ALL ? 'Message all candidates' : `Message ${thread}`} label={thread === ALL ? 'Message all candidates' : `Message ${thread}`}
+      reply={ui.replyTo ? { from: 'received', author: ui.replyTo.author, time: ui.replyTo.time, text: ui.replyTo.text } : undefined} onReplyDismiss={() => ui.reply(null)}
+      onSend={({ text }) => { ui.send(thread, text, ui.replyTo ? { author: ui.replyTo.author, text: ui.replyTo.text } : null); ui.reply(null); }} />}
+  </>);
+}
+
+/* ---------- the room ---------- */
+function Tiles({ items }) {
+  const ctx = useContext(Ctx); const ui = ctx.ui;
+  const state = who => { const p = items.map(it => ctx.pend[it.id]).filter(x => x && x.who === who && x.open && x.kind !== 'passive'); return { n: p.length, urgent: p.some(x => x.kind === 'urgent') }; };
+  return (<div className="tiles">{GRID.map(who => { const s = state(who); const sel = ui.thread === who;
+    return (<div key={who} className="tile" data-state={s.n ? (s.urgent ? 'urgent' : 'open') : 'none'} data-selected={sel}>
+      <div className="vid"><RtVideoTile name={who} fluid size="sm" media={<img className="media" src={`${M}live-${FACE[who]}.jpg`} alt="" />} nameTag={<RtNameTag name={who} />} /></div>
+      {s.n > 0 && <span className="cnt"><Badge type="number" count={s.n} color={s.urgent ? 'red' : 'orange'} ring label={`${who}: ${s.n} waiting`} /></span>}
+      <span className="ring" /></div>); })}</div>);
+}
+const BEATS = [['Requests', 140], ['Suspensions', 205]];   // where to jump in the scripted session
+const END = 450;
+const UC_SHORT = { onboarding: 'Check-ins', incident: 'Incidents', suspension: 'Suspensions', break: 'Breaks', pause: 'Pauses', accommodation: 'Accommodations', notsent: 'Failed sends', fellback: "Alvy couldn't act", handled: 'Handled by Alvy', chat: 'Messages' };
+const ExpandGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" /></svg>;
+const PlayGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z" /></svg>;
+function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, onReset, onClose, theme, setTheme, sim, playing, setPlaying, speed, setSpeed, skip, jump, next }) {
+  const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
+  const n = k => ITEMS.filter(i => i.uc === k).length;
+  return (<section className="ctl" aria-label="Prototype controls">
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V2 · build a</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <div className="ctl-sec">
+      <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
+      <div className="ctl-play">
+        <Tip label={playing ? 'Pause' : 'Resume'}><IconButton variant="primary" shape="round" icon={playing ? 'pause' : <PlayGlyph />} aria-label={playing ? 'Pause session' : 'Resume session'} onClick={() => setPlaying(p => !p)} /></Tip>
+        <Tabs variant="primary" value={String(speed)} onValueChange={v => setSpeed(Number(v))}><TabList aria-label="Speed"><Tab value="1">1×</Tab><Tab value="2">2×</Tab><Tab value="4">4×</Tab></TabList></Tabs>
+        <span className="grow" />
+        <Tip label="Skip ahead one minute"><Button variant="secondary-gray" onClick={skip}>+1 min</Button></Tip>
+        <Tip label="Restart the session"><IconButton variant="secondary-gray" icon="arrow-rotate-left" aria-label="Restart session" onClick={onReset} /></Tip>
+      </div>
+      <ProgressIndicator value={Math.min(sim, END)} max={END} size="sm" valuePosition="none" aria-label="Scenario progress" />
+      <div className="ctl-jump"><span className="p3 muted">Jump to</span><div className="ctl-beats">{BEATS.map(([l, t]) => <Button key={l} variant="secondary-gray" onClick={() => jump(t)}>{l}</Button>)}</div></div>
+      <span className="p3 ctl-next">{next ? `Next: ${ucName[next.uc]} · ${next.who} in ${Math.max(1, Math.ceil((next.appear - sim) / speed))} s` : 'Scenario complete'}</span>
+    </div>
+    <div className="ctl-sec"><div className="ctl-title"><span className="l2">Check-in approval</span>
+      <Tabs variant="primary" value={onb} onValueChange={setOnb}><TabList aria-label="Check-in approval"><Tab value="proctor">Proctor</Tab><Tab value="alvy">Alvy</Tab></TabList></Tabs></div></div>
+    <div className="ctl-sec"><div className="ctl-title"><span className="l2">Navigation</span>
+      <Tabs variant="primary" value={nav} onValueChange={setNav}><TabList aria-label="Navigation"><Tab value="a">A</Tab><Tab value="b">B</Tab><Tab value="c">C</Tab></TabList></Tabs></div></div>
+    <div className="ctl-sec"><div className="ctl-title"><span className="l2">Card style</span>
+      <Tabs variant="primary" value={variant} onValueChange={setVariant}><TabList aria-label="Card style"><Tab value="card">Card</Tab><Tab value="tessera">Alvy bubble</Tab></TabList></Tabs></div>
+      <div className="ctl-title"><span className="l2">Theme</span>
+      <Tabs variant="primary" value={theme} onValueChange={setTheme}><TabList aria-label="Theme"><Tab value="light">Light</Tab><Tab value="dark">Dark</Tab></TabList></Tabs></div></div>
+    <div className="ctl-sec">
+      <div className="ctl-title"><span className="l2">Scenarios</span><span className="row" style={{ gap: 0 }}>
+        <Button variant="tertiary-color" disabled={allOn} onClick={() => setOn(Object.fromEntries(UC.map(([k]) => [k, true])))}>All</Button>
+        <Button variant="tertiary-gray" disabled={noneOn} onClick={() => setOn(Object.fromEntries(UC.map(([k]) => [k, false])))}>None</Button></span></div>
+      <div className="ctl-grid">{UC.map(([k]) => <Checkbox key={k} checked={on[k]} onCheckedChange={v => setOn(o => ({ ...o, [k]: v }))} label={<span>{UC_SHORT[k]} <span className="muted">{n(k)}</span></span>} />)}</div>
+    </div>
+  </section>);
+}
+
+/* ---------- app ---------- */
+function App() {
+  const [variant, setVariant] = useState('tessera'); const [nav, setNav] = useState('b'); const [onb, setOnb] = useState('proctor');
+  const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
+  const [epoch, setEpoch] = useState(0);
+  const [sim, setSim] = useState(0); const [playing, setPlaying] = useState(true); const [speed, setSpeed] = useState(2);
+  useEffect(() => { const t = setInterval(() => { if (playing) setSim(x => x + 0.5 * speed); }, 500); return () => clearInterval(t); }, [playing, speed]);
+  const now = Math.floor(sim);
+  const [store, setStore] = useState({}); const [pend, setPendMap] = useState({}); const [readAt, setReadAt] = useState({});
+  const [thread, setThread] = useState(null); const [replyTo, setReplyTo] = useState(null); const [sent, setSent] = useState([]);
+  const reset = (t = 0) => { setSim(t); setPlaying(true); setStore({}); setPendMap({}); setReadAt({}); setThread(null); setReplyTo(null); setSent([]); setEpoch(e => e + 1); };
+  const ui = { thread, openThread: w => { setThread(w); setReplyTo(null); }, closeThread: () => setThread(null), replyTo, reply: setReplyTo, sent,
+    send: (to, text, quote) => setSent(s => [...s, { to, text, quote, t: sim }]), markRead: w => setReadAt(r => r[w] === now ? r : { ...r, [w]: now }), markAllRead: () => setReadAt(r => GRID.every(w => r[w] === now) ? r : Object.fromEntries(GRID.map(w => [w, now]))) };
+  const setPend = (id, v) => setPendMap(p => { const o = p[id]; if (o && o.open === v.open && o.kind === v.kind) return p; return { ...p, [id]: { ...v, doneAt: v.open ? null : (o && !o.open ? o.doneAt : now) } }; });
+  const jump = t => (t > sim ? setSim(t) : reset(t));
+  const items = ITEMS.filter(it => on[it.uc]);
+  const next = items.find(it => it.appear > sim);
+  const allOn = UC.every(([k]) => on[k]);
+  const [ctlOpen, setCtlOpen] = useState(false); const [chatOpen, setChatOpen] = useState(true);
+  const openEsc = items.filter(it => !it.msg && pend[it.id]?.open && pend[it.id].kind !== 'passive').length;
+  const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  return (<Ctx.Provider value={{ now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, onb, chatOn: !!on.chat }}>
+    <main className="app">
+      <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title="Python Developer assessment · Live proctoring"
+        actions={<Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
+      <div className="room">
+        <div className="grid-area"><Tiles items={items} /></div>
+        <RtPushPane className={'chatpane nav-' + nav} side="right" title="Alvy" width={420} open={chatOpen}
+          actions={<Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip>}>
+          <ChatPane key={epoch + JSON.stringify(on)} items={items} />
+        </RtPushPane>
+        <RtVerticalStrip position="right" aria-label="Room tools" top={<RtVerticalStripItem badge={openEsc + unreadMsgs > 0 ? <Badge type="dot" color="red" /> : undefined}>
+          <Tip label={chatOpen ? 'Minimise chat' : 'Open chat'}><IconButton icon="message" aria-label={`Chat. ${openEsc} escalations, ${unreadMsgs} unread messages`} pressed={chatOpen} onClick={() => setChatOpen(o => !o)} /></Tip></RtVerticalStripItem>} />
+      </div>
+      {ctlOpen ? <Controls onb={onb} setOnb={setOnb} nav={nav} setNav={setNav} variant={variant} setVariant={setVariant} on={on} setOn={setOn} onReset={() => reset(0)} onClose={() => setCtlOpen(false)}
+          theme={theme} setTheme={setTheme} sim={sim} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} skip={() => setSim(x => x + 60)} jump={jump} next={next} />
+        : <span className="fab"><Tip label="Open controls"><IconButton variant="floating" shape="round" icon="gear" aria-label="Open controls" onClick={() => setCtlOpen(true)} /></Tip></span>}
+    </main>
+  </Ctx.Provider>);
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
