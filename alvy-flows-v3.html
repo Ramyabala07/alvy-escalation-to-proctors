@@ -175,6 +175,7 @@
   .reqd { color: var(--error-emphasis); white-space: nowrap; }
   .acard.req, .crow2.req { background: color-mix(in srgb, var(--error-strong) 10%, var(--bg-surface)); }   /* global chat: escalations carry only a light red tint, FYI incidents stay plain */
   .crow2.req.attn { border-left: 1px solid var(--border-subtle); } .acard.req.attn::before { display: none; }   /* no red edge on top of the tint */
+  .crow2.req.attn.sus { border-left: 3px solid var(--error-strong); } .acard.req.attn.sus::before { display: block; }   /* except a suspension request: tint and a red edge */
   .v3log { scrollbar-gutter: stable; } .v3log.glog { padding-bottom: 56px; }   /* the scrollbar and the +N new pill never sit on a card */
   .crow2.req:hover { background: color-mix(in srgb, var(--error-strong) 14%, var(--bg-surface)); }
   /* inside a tinted card, hover and open states darken the red instead of turning grey */
@@ -506,10 +507,10 @@ const Outcome = ({ d }) => { const ui = useContext(Ctx).ui; return <div classNam
   {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>; };
 function CardA({ s, onCollapse, startOpen }) {
   const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
-  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast) && !done;
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.onb) && !done;
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
   useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
-  return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '') + (req ? ' req' : '')} aria-label={`${s.ask} ${s.who}`}>
+  return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '') + (req ? ' req' : '') + (s.sus ? ' sus' : '')} aria-label={`${s.ask} ${s.who}`}>
     {onCollapse
       ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</button></Tip>
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</div>}
@@ -563,8 +564,8 @@ function BubbleB({ s, onCollapse, startOpen }) {
 }
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
-  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.done);   /* the broadcast variant shows only escalations, so no tint; a finished card has nothing left to decide */   // global chat: an escalation reads differently from an FYI incident
-  return (<button className={'crow2' + (s.attention ? ' attn' : '') + (req ? ' req' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.done && !s.onb);   /* the broadcast variant shows only escalations, so no tint; a finished card has nothing left to decide */   // global chat: an escalation reads differently from an FYI incident
+  return (<button className={'crow2' + (s.attention ? ' attn' : '') + (req ? ' req' : '') + (s.sus ? ' sus' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     <Avatar size="xs" src={av(s.who)} name={s.who} />
     <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</span>
@@ -641,7 +642,7 @@ function Suspension({ k, id, age }) {
   const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
   const cur = sel ?? d.times.length - 1;
   return <View s={{
-    who: d.who, time: d.time, ask: d.head, reason: 'SOP limit reached', urgency: st === 'open' ? { mode: 'wait', s: age } : null,
+    who: d.who, time: d.time, ask: d.head, reason: 'SOP limit reached', attention: true, sus: true, urgency: st === 'open' ? { mode: 'wait', s: age } : null,
     evidence: d.idv ? { kind: 'pair', left: { label: 'ID on file', src: `${M}id-two2.jpg` }, right: { label: 'Now', src: `${M}live-table.jpg` } } : { kind: 'clips', items },
     sel: cur, summary: d.sum, story: d.story, eventsOpen: true,
     tess: (SELF) => <>
@@ -854,7 +855,7 @@ function Onboard({ c, id, age }) {
     who: c.who, time: c.time, ask: failed.length ? `${failed[0].l} check failed` : 'All checks passed',
     rowReason: st === 'sent' ? 'Redo sent · waiting for the candidate' : fixed ? `Redone · ${pick.map(k => LBL[k].toLowerCase()).join(', ')} now passes` : failed.length ? failed[0].v : 'ID, face and room clear',
     rowChip: fixed && st !== 'sent' ? 'Redone' : null, reason: fixed && st !== 'sent' ? 'Redone by candidate' : undefined,
-    urgency: st === 'open' || st === 'redo' ? { mode: 'wait', s: age } : null, passive: !failed.length, attention: !!failed.length,
+    urgency: st === 'open' || st === 'redo' ? { mode: 'wait', s: age } : null, passive: !failed.length, attention: !!failed.length, onb: true,   /* check-ins carry no red tint; a failed check gets the red left edge instead */
     body: <CheckRows c={c} rows={rows} fixed={fixed} />,
     tess: (SELF) => <>{tEvidence()}
       {st === 'sent' ? <ChatBubble from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={c.time}>{`I asked ${c.who} to redo ${pick.map(k => LBL[k]).join(', ')}. Waiting for the new captures.`}</ChatBubble>
@@ -1297,7 +1298,7 @@ function StreamPane({ items }) {
   const gSort = (a, b) => gKey2(a) - gKey2(b) || a.t - b.t;
   const regroup = l => l.map((x, i, arr) => x.it && x.it.msg ? { ...x, it: { ...x.it, grouped: i > 0 && arr[i - 1].it && arr[i - 1].it.msg && arr[i - 1].it.who === x.it.who } } : x);   // consecutive messages from one candidate group under one name
   const creps = candReplies(visible, ctx.store, now).map(c => ({ t: c.t, c: { ...c, time: tm(c.t) } }));
-  const gList = BC ? [...visible.filter(isAct).map(it => ({ t: effAt(it), it })), ...ui.sent.filter(m => m.to === ALL).map(m => ({ t: m.t, m }))].sort(gSort) : regroup([...gItems.map(it => ({ t: effAt(it), it })), ...(gf.action || gf.onboarding ? [] : logs.filter(e => e.kind === 'alvymsg').map(e => ({ t: e.t, a: e }))), ...(anyF ? [] : [...ui.sent.map(m => ({ t: m.t, m })), ...creps])].sort(gSort));   // what you send sits in the stream too
+  const gList = BC ? [...visible.filter(isAct).map(it => ({ t: effAt(it), it })), ...ui.sent.filter(m => m.to === ALL).map(m => ({ t: m.t, m }))].sort(gSort) : regroup([...gItems.map(it => ({ t: effAt(it), it })), ...(anyF ? [] : logs.filter(e => e.kind === 'alvymsg').map(e => ({ t: e.t, a: e }))), ...(anyF ? [] : [...ui.sent.map(m => ({ t: m.t, m })), ...creps])].sort(gSort));   // what you send sits in the stream too
   // Threads variant: members fold under their thread's first message (or card); the stream keeps only thread starters and unthreaded messages
   const TM = G && ctx.threads && !anyF;
   const [openT, setOpenT] = useState(null); const [tReply, setTReply] = useState(null);   // a candidate message you are quoting inside the open thread
@@ -1438,7 +1439,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bl</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bo</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
