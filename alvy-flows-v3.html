@@ -183,7 +183,29 @@
   .ctime { color: var(--text-subtle); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .typing { padding: 4px 16px 10px; background: var(--bg-muted); flex: none; }
   .idgo { display: inline-flex; align-items: center; gap: 4px; }
+  .hbadge { position: relative; display: inline-flex; } .hbadge .hb { position: absolute; top: -2px; right: -4px; pointer-events: none; }   /* header: candidate chats with the unread count */
   .idlink:focus-visible { box-shadow: var(--focus-ring); border-radius: 4px; }
+  /* threads (global chat variant): a thread collapses under its first message; tapping "N replies" or long-pressing a message opens it over the stream */
+  .chatpane .ts-rt-push-pane__body { position: relative; }
+  .sx.troot { display: flex; flex-direction: column; gap: 8px; }
+  .tfoot { position: relative; margin-left: 15px; padding-left: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .tfoot.card { margin-left: 12px; }
+  .tfoot::before { content: ""; position: absolute; left: 0; top: -8px; bottom: 10px; width: 10px; border-left: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-left-radius: 10px; }
+  .tlink { all: unset; cursor: pointer; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; color: var(--interactive-link); border-radius: 4px; }
+  .tlink:hover { text-decoration: underline; } .tlink:focus-visible { box-shadow: var(--focus-ring); }
+  .bnote { display: flex; align-items: center; gap: 6px; padding: 8px 16px 0; color: var(--text-subtle); background: var(--bg-surface); flex: none; }
+  .tlink .tnew { width: 6px; height: 6px; border-radius: 50%; background: var(--interactive-primary); }
+  .cmsg.lp { transition: transform var(--duration-fast) var(--ease-out); } .cmsg.lp[data-press="true"] { transform: scale(1.02); }
+  .tov { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; }
+  .tov-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg-muted) 55%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: tovFade var(--duration-base) var(--ease-out); }
+  .tov-panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; animation: tovIn var(--duration-base) var(--ease-out); }
+  .tov-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px 16px; color: var(--text-primary); }
+  .tov-log { background: transparent; gap: 12px; }
+  .trep { position: relative; margin-left: 15px; padding-left: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1.5px solid var(--border-strong); }
+  .tov .ts-chat-input { background: var(--bg-surface); }
+  @keyframes tovIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+  @keyframes tovFade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .tov-bg, .tov-panel { animation: none; } .cmsg.lp { transition: none; } }
 
   /* evidence */
   .clip { position: relative; background: #000; }
@@ -308,6 +330,7 @@
   .qchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-primary); color: var(--text-primary); font: 500 12px/18px Roboto, sans-serif; cursor: pointer; }
   .qchip:hover { background: var(--bg-muted); } .qchip:focus-visible { box-shadow: var(--focus-ring); }
   .qchip[aria-pressed="true"] { background: var(--text-primary); color: var(--bg-surface); border-color: var(--text-primary); }
+  .qchip .qx { display: inline-flex; margin-right: -4px; opacity: .9; } .qchip[aria-pressed="true"]:hover { opacity: .88; }   /* on = dismissable: the x says tapping again removes it */
   .qchip .qn { font-weight: 400; opacity: .8; } .qchip.cand { padding-left: 4px; }
   .v3log .sx + .sx { margin-top: 0; }   /* the list's own 16px gap is the only space between cards */
   .thr { all: unset; cursor: pointer; display: inline-block; margin: 6px 0 0 4px; color: var(--interactive-link); font: 500 12px/18px Roboto, sans-serif; } .thr:hover { text-decoration: underline; }
@@ -327,7 +350,7 @@
   .ttl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; } .rsn { color: var(--text-secondary); } .bb-body .rsn { color: rgba(255, 255, 255, .75); }
   .acard.attn::before { inset: 0 auto 0 0; width: 3px; height: auto; background: var(--error-strong); }   /* needs attention: a red edge on the left, no tint */
   .crow2.attn { border-left: 3px solid var(--error-strong); }
-  .csearch { padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); flex: none; }
+  .csearch { padding: 8px 12px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); flex: none; }   /* its own row under the pane header, not part of it */
   .snapm.set { gap: 12px; } .viewer > .snapm.set { width: min(940px, 100%); } .snapm .sg { display: grid; gap: 12px; } .snapm .sf { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; } .snapm.set.face img { aspect-ratio: 4 / 3; object-fit: cover; } .snapm .sf figcaption { color: var(--text-primary); }
   .details .r:has(.rbtn):hover { background: var(--bg-muted); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--radius-md); } .bb-body .r:has(.rbtn):hover { background: rgba(255, 255, 255, .08); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; } .r:has(.rbtn) { transition: background var(--duration-fast); }
   .rrow.auto { opacity: .4; transition: opacity var(--duration-fast); }
@@ -419,7 +442,8 @@ const av = who => `${M}av-${FACE[who]}.jpg`;
 
 /* ---------- shared clock + store (one state for global and 1:1 views) ---------- */
 const Ctx = createContext(null);
-const ItemCtx = createContext(null);   // set when a card is listed in an escalation lane: it says whether this one is the open card
+const ItemCtx = createContext(null);
+const TCtx = createContext(null);   // threads variant: lets a message open its thread   // set when a card is listed in an escalation lane: it says whether this one is the open card
 const useNow = () => useContext(Ctx).now;
 function useS(key, init) {
   const { store, setStore } = useContext(Ctx);
@@ -471,13 +495,13 @@ const Outcome = ({ d }) => { const ui = useContext(Ctx).ui; return <div classNam
   {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>; };
 function CardA({ s, onCollapse, startOpen }) {
   const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
-  const ic = useContext(ItemCtx); const req = !!(ic && ic.escalated && useContext(Ctx).layout === 'global') && !done;
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast) && !done;
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
   useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
   return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '') + (req ? ' req' : '')} aria-label={`${s.ask} ${s.who}`}>
-    {onCollapse && !done
-      ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}<span className="p3 ctime">{s.time}</span></button></Tip>
-      : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}<span className="p3 ctime">{s.time}</span></div>}
+    {onCollapse
+      ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</button></Tip>
+      : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</div>}
     <div className="asub"><AvOpen who={s.who} size="sm" />
       <div className="t"><div className="ttl"><h3 className="l1 ask">{s.ask}</h3>{s.reason && <span className="p3 rsn">{s.reason}</span>}</div>
         <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}</div></div></div>
@@ -485,9 +509,9 @@ function CardA({ s, onCollapse, startOpen }) {
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
     {(!done || open) && (s.body || <Evidence s={s} />)}
     {!done && s.summary && !s.eventsOpen && <button className="hov" aria-expanded={open} onClick={() => setOpen(o => !o)}>{s.summary}</button>}
-    {done && !s.hideStatus && <Outcome d={s.done} />}
     {open && s.details && <div className="details">{detailsOf(s, done)}</div>}
     {s.footer}
+    {done && !s.hideStatus && <Outcome d={s.done} />}{/* the outcome takes the action bar's place, at the foot of the card */}
     {!done && (s.confirm || s.choices?.length > 0) && <div className="bar">
       {!s.confirm && s.replyable && ui.thread !== s.who && <Button variant="tertiary-color" onClick={() => replyFrom(s)}>Reply</Button>}
       {!s.confirm && s.choices.filter(c => c.side === 'left').map(c => <Button key={c.value} variant="secondary-gray" onClick={() => s.onChoose(c.value)}>{c.label}</Button>)}
@@ -528,11 +552,11 @@ function BubbleB({ s, onCollapse, startOpen }) {
 }
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
-  const ic = useContext(ItemCtx); const req = !!(ic && ic.escalated && useContext(Ctx).layout === 'global');   // global chat: an escalation reads differently from an FYI incident
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.done);   /* the broadcast variant shows only escalations, so no tint; a finished card has nothing left to decide */   // global chat: an escalation reads differently from an FYI incident
   return (<button className={'crow2' + (s.attention ? ' attn' : '') + (req ? ' req' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     <Avatar size="xs" src={av(s.who)} name={s.who} />
     <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
-    <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}<span className="p3 ctime">{s.time}</span></span>
+    <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</span>
   </button>);
 }
 /* A finished card that has settled into its queue's Resolved pile: one line, who did what and when; opens to the evidence, read-only. */
@@ -573,7 +597,11 @@ function TPoll({ s, chosen, reply, children }) {
     value={chosen ?? null} onValueChange={v => s.onChoose && s.onChoose(v)}>{children}</ChatPoll>;
 }
 function View({ s }) {
-  const v = useContext(Ctx).variant; const ic = useContext(ItemCtx);
+  const v = useContext(Ctx).variant; const ic = useContext(ItemCtx); const tcx = useContext(TCtx); const [exp, setExp] = useState(false);
+  if (tcx && s.quote) s = { ...s, quote: null };   // threads: the card sits under the message it answers, so it doesn't quote it again
+  // threads: a finished card (decided by you, or handled by Alvy) sits as one compact row and opens on click
+  if (tcx && s.done && !exp) return <CardRow s={{ ...s, rowReason: s.done.text }} onOpen={() => setExp(true)} />;
+  if (tcx && s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} />;
   if (ic && ic.resolved && s.done) return <ResolvedItem s={s} doneAt={ic.doneAt} />;
   if (ic && !s.done && !ic.focused) return <CardRow s={s} onOpen={ic.open} />;
   const collapse = ic && !s.done ? ic.collapse : undefined;
@@ -877,11 +905,17 @@ function FellBack({ id, age }) {
 const Handled = ({ h }) => <View s={{ who: h.who, time: h.time, quote: h.quote ? { author: h.who, text: h.quote } : null, ask: h.ask, reason: h.reason, done: { text: 'Handled by Alvy' },
   tess: (SELF) => <ChatBubble from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={h.time} reply={h.quote ? { author: h.who, text: h.quote } : undefined} visibilityNote="Handled by Alvy · only visible to you">{`${h.ask}. ${h.reason}.`}</ChatBubble> }} />;
 function CandMsg({ m }) {
-  const ui = useContext(Ctx).ui;
+  const ui = useContext(Ctx).ui; const tc = useContext(TCtx); const [press, setPress] = useState(false); const lp = useRef(null);
+  const tid = m.tid || m.id;
+  // threads variant: hover shows "Reply in thread"; a long press (hold ~0.5 s) lifts the bubble and opens the thread, as in iMessage
+  const hold = tc && !tc.inThread && tid ? { onPointerDown: e => { if (e.button) return; setPress(true); lp.current = setTimeout(() => { setPress(false); tc.open(tid); }, 450); },
+    onPointerUp: () => { clearTimeout(lp.current); setPress(false); }, onPointerLeave: () => { clearTimeout(lp.current); setPress(false); }, onContextMenu: e => e.preventDefault() } : {};
+  const acts = tc && tc.inThread ? undefined : tc && tid ? [{ icon: 'reply-regular', label: 'Reply in thread', onClick: () => tc.open(tid) }]
+    : [{ icon: 'reply-regular', label: `Reply to ${m.who}`, onClick: () => ui.reply({ to: m.who, author: m.who, text: m.text, time: m.time }) }];
   // Figma "Broadcast": the candidate's own bubble with avatar + ID once per run (grouped after that); hovering shows a reply arrow
   const author = ui.thread === m.who ? m.who : <Tip label={`Open chat with ${m.who}`}><button className="idlink idgo" onClick={() => ui.openThread(m.who)}>{m.who}<Icon name="chevron-right" size={12} /></button></Tip>;
-  return (<div className="cmsg"><ChatBubble author={m.grouped ? undefined : author} avatar={m.grouped ? undefined : av(m.who)} grouped={!!m.grouped} time={m.time}
-    actions={[{ icon: 'reply-regular', label: `Reply to ${m.who}`, onClick: () => ui.reply({ to: m.who, author: m.who, text: m.text, time: m.time }) }]}>{m.text}</ChatBubble></div>);
+  return (<div className={'cmsg' + (hold.onPointerDown ? ' lp' : '')} data-press={press} {...hold}><ChatBubble author={m.grouped ? undefined : author} avatar={m.grouped ? undefined : av(m.who)} grouped={!!m.grouped} time={m.time}
+    reply={m.quote ? { author: m.quote.author, text: m.quote.text } : undefined} actions={acts}>{m.text}</ChatBubble></div>);
 }
 
 /* ---------- every item in the session, with its use case and time ---------- */
@@ -898,11 +932,11 @@ const ITEMS = [
   { id: 'h-brk1', uc: 'handled', tier: 2, who: 'C15807', at: 545, appear: 34, el: () => <Handled h={{ who: 'C15807', time: '9:05 AM', quote: 'Can I take a 5-minute break?', ask: 'Paused for 5 minutes', reason: 'Within SOP · break 1 of 2' }} /> },
   { id: 'm0', uc: 'chat', who: 'C15828', at: 560, appear: 45, msg: { text: 'Is rough paper allowed for this section?', time: '9:20 AM' } },
   { id: 'inc-mixed', uc: 'incident', who: INC.mixed.who, at: INC.mixed.at, appear: 60, el: (id, age) => <Incident k="mixed" id={id} age={age} /> },
-  { id: 'm1', uc: 'chat', who: 'C15803', at: 572, appear: 78, msg: { text: 'I clicked a notification by mistake.', time: '9:32 AM' } },
+  { id: 'm1', uc: 'chat', who: 'C15803', at: 572, appear: 78, msg: { text: 'I clicked a notification by mistake.', time: '9:32 AM', quote: { author: 'Alvy (AI)', text: 'Please stay on the exam tab.' } } },
   { id: 'm11', uc: 'chat', who: 'C15807', at: 579, appear: 86, msg: { text: 'Can I take another short break?', time: '9:39 AM' } },
   { id: 'h-brk2', uc: 'handled', tier: 2, who: 'C15807', at: 579.8, appear: 88, el: () => <Handled h={{ who: 'C15807', time: '9:40 AM', quote: 'Can I take another short break?', ask: 'Paused for 5 minutes', reason: 'Within SOP · break 2 of 2' }} /> },
   { id: 'inc-single', uc: 'incident', who: INC.single.who, at: INC.single.at, appear: 90, el: (id, age) => <Incident k="single" id={id} age={age} /> },
-  { id: 'm2', uc: 'chat', who: 'C15817', at: 581, appear: 104, msg: { text: 'Sorry, I was reading the question aloud.', time: '9:41 AM' } },
+  { id: 'm2', uc: 'chat', who: 'C15817', at: 581, appear: 104, msg: { text: 'Sorry, I was reading the question aloud.', time: '9:41 AM', quote: { author: 'Alvy (AI)', text: "Please don't speak during the exam." } } },
   { id: 'm9', uc: 'chat', who: 'C15819', at: 601, appear: 118, msg: { text: 'Can I take a short break?', time: '10:01 AM' } },
   { id: 'h-break', uc: 'handled', tier: 2, who: 'C15819', at: 602, appear: 120, el: () => <Handled h={{ who: 'C15819', time: '10:02 AM', quote: 'Can I take a short break?', ask: 'Paused for 5 minutes', reason: 'Within SOP · break 1 of 2' }} /> },
   { id: 'm3', uc: 'chat', who: 'C15807', at: 613, appear: 130, msg: { text: REQ.break.text, time: '10:13 AM' } },
@@ -1139,10 +1173,35 @@ const SAY = {
 const REDO_LBL = { id: 'ID', face: 'face', env: 'room scan' };
 const redoMsgs = (items, store) => items.filter(it => it.uc === 'onboarding' && store[it.id + '.at'] > 0).flatMap(it => {
   const ks = store[it.id + '.pick'] || []; const names = ks.map(k => REDO_LBL[k]).join(' and ');
-  const out = [{ who: it.who, t: store[it.id + '.at'], kind: 'alvymsg', label: 'On your decision', text: `Please redo your ${names} check. Follow the on-screen steps and we'll review it again.` }];
+  const out = [{ src: it.id, who: it.who, t: store[it.id + '.at'], kind: 'alvymsg', label: 'On your decision', text: `Please redo your ${names} check. Follow the on-screen steps and we'll review it again.` }];
   if (store[it.id + '.rt']) out.push({ who: it.who, t: store[it.id + '.rt'], kind: 'action', icon: 'circle-check', text: `${it.who} redid the ${names} check · sent back for review` });
   return out; });
-const decisionMsgs = (items, store) => items.filter(it => SAY[it.uc]).map(it => { const st = store[it.id + '.st']; const text = st && SAY[it.uc][st]; return text ? { who: it.who, t: store[it.id + '.dt'] ?? it.appear, text, label: 'On your decision' } : null; }).filter(Boolean);
+const decisionMsgs = (items, store) => items.filter(it => SAY[it.uc]).map(it => { const st = store[it.id + '.st']; const text = st && SAY[it.uc][st]; return text ? { src: it.id, who: it.who, t: store[it.id + '.dt'] ?? it.appear, text, label: 'On your decision' } : null; }).filter(Boolean);
+/* Threads variant. A card that answers a candidate's message joins that message's thread; a card with no message (suspension, check-in) starts its own.
+   Alvy's message after the decision joins the card's thread, and so does a candidate reply that quotes it. Messages without a quote stay in the stream. */
+const THREAD_OF = { m1: 'inc-mixed', m2: 'inc-single', 'req-break': 'm3', 'req-pause': 'm7', 'req-accommodation': 'm8', 'h-brk1': 'm10', 'h-brk2': 'm11', 'h-break': 'm9', 'h-pause22': 'm12', 'h-resume': 'm13' };
+/* What Alvy tells the candidate when it handles a request itself (within the SOP). It joins the thread of the message it answers. */
+const HSAY = {
+  'h-acc': "15 minutes have been added to your exam, as set out in your approved accommodation.",
+  'h-brk1': 'Your break is approved. You have 5 minutes and your exam timer is paused. This is break 1 of 2.',
+  'h-brk2': 'Your break is approved. You have 5 minutes and your exam timer is paused. This is your last break.',
+  'h-break': 'Your break is approved. You have 5 minutes and your exam timer is paused. This is break 1 of 2.',
+  'h-pause22': "Your exam is paused. Send a message when you're back and it will be resumed.",
+  'h-resume': 'Welcome back. Your exam has resumed.',
+};
+const handledMsgs = items => items.filter(it => HSAY[it.id]).map(it => ({ src: it.id, who: it.who, t: it.appear + 0.5, kind: 'alvymsg', label: 'Replied', text: HSAY[it.id], time: fmtT(it.at).replace(/ [AP]M$/, '') }));
+const INC_OF = { C15803: 'inc-mixed', C15817: 'inc-single', C15828: 'inc-closing' };   // Alvy's assist and warn messages join the incident they answer
+const CREPLY = {   // the candidate quote-replies to Alvy's message a little after the decision
+  break: { yes: "Thank you. I'll be back in 5 minutes.", no: 'Okay, I will continue.' },
+  pause: { yes: "Thanks. I'll message once my connection is stable.", no: "Understood, I'll try to continue." },
+  accommodation: { yes: 'Thank you, that helps a lot.', no: "Okay, I'll contact them after the exam." },
+  suspension: { declined: "Sorry, it won't happen again." },
+};
+const candReplies = (items, store, now) => items.filter(it => CREPLY[it.uc]).map(it => {
+  const st = store[it.id + '.st'], dt = store[it.id + '.dt']; const text = st && CREPLY[it.uc][st];
+  if (!text || dt == null || now < dt + 12) return null;
+  return { id: 'cr-' + it.id, who: it.who, t: dt + 12, text, quote: { author: 'Alvy (AI)', text: SAY[it.uc][st] }, tid: THREAD_OF[it.id] || it.id };
+}).filter(Boolean);
 /* "+N new" pill: new items that land out of view are counted, not jumped to. 'stick' follows the bottom when you're already there (chat); 'hold' never moves the list (queues); 'top' is for lists where new things sort to the top. */
 function useNewPill(ref, count, resetKey, mode) {
   const [n, setN] = useState(0); const prev = useRef(count); const rk = useRef(resetKey); const edge = useRef(true);
@@ -1167,7 +1226,7 @@ function ItemBlock({ it, now }) {
   // A waiting timer counts real seconds from the moment the card was created (the request, warning or suspension was triggered), not simulation seconds: the demo runs at 4x, so divide it back.
   const age = ACT_UC.has(it.uc) ? Math.max(0, Math.floor((now - (rt || it.appear)) / (speed || 1))) : Math.max(0, now - (rt || it.appear));
   const [open, setOpen] = useState(false);
-  if (it.msg) return <CandMsg m={{ who: it.who, ...it.msg, grouped: it.grouped }} />;
+  if (it.msg) return <CandMsg m={{ id: it.id, who: it.who, ...it.msg, grouped: it.grouped }} />;
   // every decision card (check-in, request, suspension) waits in the queue as a one-line row and opens on click, so a wave of them doesn't bury the others
   if (ACT_UC.has(it.uc)) return <ItemCtx.Provider value={{ focused: open, open: () => setOpen(true), collapse: () => setOpen(false), resolved: false, escalated: true }}>{it.el(it.id, age)}</ItemCtx.Provider>;
   return <ItemCtx.Provider value={FOCUS_ON}>{it.el(it.id, age)}</ItemCtx.Provider>;
@@ -1180,7 +1239,7 @@ function StreamPane({ items }) {
   const visible = items.filter(it => it.appear <= now);
   const said = decisionMsgs(visible, ctx.store);
   const tm = t => fmtT(clockSec(t) / 60).replace(/ [AP]M$/, '');
-  const logs = [...LOG.filter(e => e.t <= now), ...said.map(m => ({ who: m.who, t: m.t, kind: 'alvymsg', text: m.text, label: m.label, time: tm(m.t) })), ...redoMsgs(visible, ctx.store).map(m => ({ ...m, time: tm(m.t) }))];
+  const logs = [...LOG.filter(e => e.t <= now), ...said.map(m => ({ src: m.src, who: m.who, t: m.t, kind: 'alvymsg', text: m.text, label: m.label, time: tm(m.t) })), ...redoMsgs(visible, ctx.store).map(m => ({ ...m, time: tm(m.t) })), ...handledMsgs(visible)];
   const isAct = it => !it.msg && ACT_UC.has(it.uc) && !(it.uc === 'onboarding' && ctx.onb === 'alvy');   // decisions for the proctor; decided ones stay in place
   const isOpenAct = it => isAct(it) && (pend[it.id]?.open ?? true);
   const effAt = it => ctx.store[it.id + '.rt'] || it.appear;   // a redone check-in counts as new again
@@ -1205,7 +1264,7 @@ function StreamPane({ items }) {
   ].sort((a, b) => a.t - b.t) : [];
   useEffect(() => { const k = e => { if (/input|textarea/i.test(e.target.tagName) || e.target.isContentEditable) return; const i = '123'.indexOf(e.key); if (i >= 0) { setFilter(QF[i][0]); setWho(null); } if (e.key === 'Escape' && who) setWho(null); }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, [who]);
   const chatRef = useRef(null); useLayoutEffect(() => { if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight; }, [who]);
-  const G = ctx.layout === 'global'; const S = ctx.layout === 'split';
+  const G = ctx.layout === 'global'; const S = ctx.layout === 'split'; const BC = G && ctx.bcast;   // BC: escalations only, and you can only broadcast
   const view = S ? (ctx.pane === 'alerts' ? 'action' : 'messages') : (G && ctx.gPick) ? 'messages' : filter;   // split: the strip icon decides the view, there are no chips
   const actRef = useRef(null), incRef = useRef(null), listRef = useRef(null);
   const [nAct, goAct] = useNewPill(actRef, actions.length + actions.filter(it => ctx.store[it.id + '.rt']).length, view, 'hold');
@@ -1215,29 +1274,69 @@ function StreamPane({ items }) {
   const goBack = () => { setWho(null); if (S && ctx.chatFrom === 'card') ctx.setPane('alerts'); };   // back returns to where the chat was opened from
   useEffect(() => { if (S && ctx.pane === 'alerts' && who && ctx.chatFrom !== 'card') setWho(null); }, [ctx.pane]);
   // Global chat: one stream in time order, oldest first. Candidate messages arrive in it; the two chips narrow it to what needs you or to Alvy's incidents.
-  const [gf, setGf] = useState({ action: false, incidents: false });
-  const anyF = gf.action || gf.incidents;
-  const gItems = visible.filter(it => it.msg || isAct(it) || it.uc === 'incident').filter(it => !anyF || (gf.action && isAct(it)) || (gf.incidents && it.uc === 'incident')).sort((a, b) => effAt(a) - effAt(b));
+  const [gf, setGf] = useState({ action: false, onboarding: false, incidents: false });
+  const anyF = gf.action || gf.onboarding || gf.incidents;
+  const HITL = ctx.onb === 'proctor';   // human in the loop: the proctor approves check-ins, so they get their own chip
+  const nOnb = actions.filter(it => it.uc === 'onboarding' && isOpenAct(it)).length;
+  useEffect(() => { if (!HITL && gf.onboarding) setGf(f => ({ ...f, onboarding: false })); }, [HITL]);
+  const gItems = visible.filter(it => it.msg || isAct(it) || it.uc === 'incident').filter(it => !anyF || (gf.action && isAct(it)) || (gf.onboarding && it.uc === 'onboarding' && isAct(it)) || (gf.incidents && it.uc === 'incident')).sort((a, b) => effAt(a) - effAt(b));
   const gRef = useRef(null); const gKey = JSON.stringify(gf);
-  const gList = [...gItems.map(it => ({ t: effAt(it), it })), ...(anyF ? [] : ui.sent.map(m => ({ t: m.t, m })))].sort((a, b) => a.t - b.t).map((x, i, arr) => x.it && x.it.msg ? { ...x, it: { ...x.it, grouped: i > 0 && arr[i - 1].it && arr[i - 1].it.msg && arr[i - 1].it.who === x.it.who } } : x);   // what you send sits in the stream too; consecutive messages from one candidate group under one name
+  // order by the clock time each thing carries (what the proctor reads on screen), not by when the simulation happened to reveal it
+  const gKey2 = x => x.it ? (ctx.store[x.it.id + '.rt'] ? clockSec(ctx.store[x.it.id + '.rt']) : x.it.at * 60) : x.a ? clk(x.a.time) * 60 : clockSec(x.t);
+  const gSort = (a, b) => gKey2(a) - gKey2(b) || a.t - b.t;
+  const regroup = l => l.map((x, i, arr) => x.it && x.it.msg ? { ...x, it: { ...x.it, grouped: i > 0 && arr[i - 1].it && arr[i - 1].it.msg && arr[i - 1].it.who === x.it.who } } : x);   // consecutive messages from one candidate group under one name
+  const creps = candReplies(visible, ctx.store, now).map(c => ({ t: c.t, c: { ...c, time: tm(c.t) } }));
+  const gList = BC ? [...visible.filter(isAct).map(it => ({ t: effAt(it), it })), ...ui.sent.filter(m => m.to === ALL).map(m => ({ t: m.t, m }))].sort(gSort) : regroup([...gItems.map(it => ({ t: effAt(it), it })), ...(gf.action || gf.onboarding ? [] : logs.filter(e => e.kind === 'alvymsg').map(e => ({ t: e.t, a: e }))), ...(anyF ? [] : [...ui.sent.map(m => ({ t: m.t, m })), ...creps])].sort(gSort));   // what you send sits in the stream too
+  // Threads variant: members fold under their thread's first message (or card); the stream keeps only thread starters and unthreaded messages
+  const TM = G && ctx.threads && !anyF;
+  const [openT, setOpenT] = useState(null);
+  const tOf = x => x.it ? (THREAD_OF[x.it.id] || null) : x.a ? (x.a.src ? (THREAD_OF[x.a.src] || x.a.src) : INC_OF[x.a.who] || null) : x.m ? (x.m.tid || null) : x.c ? x.c.tid : null;
+  const tMembers = {}; let gMain = gList;
+  if (TM) {
+    const handled = visible.filter(it => it.uc === 'handled' && THREAD_OF[it.id]).map(it => ({ t: it.appear, it }));
+    const vis = new Set(visible.map(it => it.id)); gMain = [];
+    for (const x of [...gList, ...handled].sort(gSort)) { const r = tOf(x); if (r && vis.has(r) && !(x.it && x.it.id === r)) (tMembers[r] = tMembers[r] || []).push(x); else gMain.push(x); }
+    const lastK = x => { const mem = x.it && tMembers[x.it.id]; return Math.max(gKey2(x), ...(mem || []).map(gKey2)); };
+    gMain = regroup(gMain.map(x => ({ x, k: lastK(x) })).sort((a, b) => a.k - b.k || a.x.t - b.x.t).map(o => o.x));
+  }
+  const [seenT, setSeenT] = useState({});   // replies count as new until you open the thread
+  useEffect(() => { if (openT) setSeenT(s => ({ ...s, [openT]: (tMembers[openT] || []).length })); }, [openT, (tMembers[openT] || []).length]);
+  useEffect(() => { if (!TM) setOpenT(null); }, [TM]);
+  useEffect(() => { if (!openT) return; const k = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpenT(null); } }; document.addEventListener('keydown', k, true); return () => document.removeEventListener('keydown', k, true); }, [openT]);
+  const gRow = (x, i) => x.it ? <ItemBlock it={x.it} now={now} />
+    : x.a ? <div className="logmsg"><ChatBubble from="agent" avatar={ALVY_AV} time={x.a.time}
+        author={<span>Alvy (AI) · {x.a.label}{' to '}{ui.thread === x.a.who ? x.a.who : <button className="idlink idgo" onClick={() => ui.openThread(x.a.who)}>{x.a.who}<Icon name="chevron-right" size={12} /></button>}</span>}>{x.a.text}</ChatBubble></div>
+    : x.c ? <CandMsg m={x.c} />
+    : <div className="sent"><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : `Sent to ${x.m.to}`} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}>{x.m.text}</ChatBubble></div>;
+  const gId = x => x.it ? x.it.id : null;
+  const tFoot = x => { const id = gId(x); const mem = id && tMembers[id]; if (!mem || !mem.length) return null;
+    const cards = mem.filter(y => y.it && isAct(y.it)); const isNew = mem.length > (seenT[id] ?? 0) && mem.some(y => y.c || y.a);
+    return <div className={'tfoot' + (x.it.msg ? '' : ' card')}>
+      {cards.map(y => <div key={y.it.id}><ItemBlock it={y.it} now={now} /></div>)}
+      <button className="tlink l2" onClick={() => setOpenT(id)} aria-label={`Open thread with ${x.it.who}, ${mem.length} ${mem.length === 1 ? 'reply' : 'replies'}`}>{isNew && <span className="tnew" />}{mem.length} {mem.length === 1 ? 'reply' : 'replies'}</button>
+    </div>; };
+  const tRoot = openT && visible.find(it => it.id === openT);
+  const tovRef = useRef(null); const nMem = (tMembers[openT] || []).length;
+  useLayoutEffect(() => { const el = tovRef.current; if (el) el.scrollTop = el.scrollHeight; }, [openT, nMem]);
   const typingNames = [...new Set(items.filter(it => it.msg && it.appear > now && it.appear - now <= 16).map(it => it.who))];   // someone is about to write
   const [nG, goG] = useNewPill(gRef, gList.length, gKey, 'stick');
   useLayoutEffect(() => { if (gRef.current) gRef.current.scrollTop = gRef.current.scrollHeight; }, [gKey, G]);
   const count = { action: nOpen, incidents: incidents.length, messages: unreadTotal };
   const pick = v => { setFilter(v); setWho(null); };
-  return (<>
+  return (<TCtx.Provider value={TM ? { open: setOpenT } : null}>
     <div className="slider">
       <div className="track" style={{ transform: who ? 'translateX(-50%)' : 'translateX(0)' }}>
         <section className={'view' + (S ? ' split' : '')} aria-label="Alvy" aria-hidden={!!who}>
           {G && !ctx.gPick ? <>
-            <div className="qf" role="group" aria-label="Filters">
-              {[['action', 'Needs action', nOpen], ['incidents', 'Incidents', incidents.length]].map(([k, l, n]) => <button key={k} className="qchip" aria-pressed={gf[k]} onClick={() => setGf(f => ({ ...f, [k]: !f[k] }))}>{l}{n > 0 && <span className="qn">{n}</span>}</button>)}
-            </div>
+            {!BC && <div className="qf" role="group" aria-label="Filters">
+              {[['action', 'Needs action', nOpen], ...(HITL ? [['onboarding', 'Onboarding', nOnb]] : []), ['incidents', 'Incidents', incidents.length]].map(([k, l, n]) => <button key={k} className="qchip" aria-pressed={gf[k]} aria-label={gf[k] ? `${l}, on. Remove filter` : l} onClick={() => setGf(f => ({ ...f, [k]: !f[k] }))}>{l}{n > 0 && <span className="qn">{n}</span>}{gf[k] && <span className="qx"><Icon name="xmark-regular" size={12} /></span>}</button>)}
+            </div>}
             <div className="lwrap"><div className="log v3log glog" ref={gRef}>
-              {gList.map((x, i) => x.it ? <div key={x.it.id} className="sx"><ItemBlock it={x.it} now={now} /></div> : <div key={'s' + i} className="sx sent"><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : `Sent to ${x.m.to}`} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}>{x.m.text}</ChatBubble></div>)}
-              {gList.length === 0 && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>{anyF ? 'Nothing here yet' : 'No activity yet'}</span><span className="p3">{anyF ? 'Clear a filter to see everything.' : 'Candidate messages and escalations appear here.'}</span></div>}
+              {gMain.map((x, i) => { const f = TM ? tFoot(x) : null; return <div key={x.it ? x.it.id : x.c ? x.c.id : (x.a ? 'a' : 's') + i} className={'sx' + (x.m ? ' sent' : '') + (f ? ' troot' : '')}>{gRow(x, i)}{f}</div>; })}
+              {gList.length === 0 && BC && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>Nothing needs you</span><span className="p3">Escalations from Alvy appear here.</span></div>}
+              {gList.length === 0 && !BC && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>{anyF ? 'Nothing here yet' : 'No activity yet'}</span><span className="p3">{anyF ? 'Clear a filter to see everything.' : 'Candidate messages and escalations appear here.'}</span></div>}
             </div><NewPill n={nG} go={goG} /></div>
-            {typingNames.length > 0 && <div className="typing"><ChatTypingIndicator names={typingNames} /></div>}
+            {!BC && typingNames.length > 0 && <div className="typing"><ChatTypingIndicator names={typingNames} /></div>}
           </> : <>
           {!S && !G && <div className="qf" role="tablist" aria-label="Views">
             {QF.map(([v, l], i) => <button key={v} role="tab" className="qchip" aria-pressed={filter === v} aria-selected={filter === v} onClick={() => pick(v)} title={`Shortcut: ${i + 1}`}>{l}{count[v] > 0 && <span className="qn">{count[v]}</span>}</button>)}
@@ -1272,10 +1371,27 @@ function StreamPane({ items }) {
         </section>
       </div>
     </div>
-    {(who || G) && <ChatInput placeholder={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates'} label={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates'} formatting="lists" onAttach={() => {}}
+    {BC && !who && <>
+      <ChatInput placeholder="Broadcast to all candidates" label="Broadcast to all candidates" formatting="lists" onAttach={() => {}} onSend={({ text }) => ui.send(ALL, text, null)} /></>}
+    {(who || (G && !BC)) && <ChatInput placeholder={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates'} label={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates'} formatting="lists" onAttach={() => {}}
       reply={ui.replyTo ? { from: 'received', author: ui.replyTo.author, time: ui.replyTo.time, text: ui.replyTo.text } : undefined} onReplyDismiss={() => ui.reply(null)}
       onSend={({ text }) => { ui.send(ui.replyTo?.to || who || ALL, text, ui.replyTo ? { author: ui.replyTo.author, text: ui.replyTo.text } : null); ui.reply(null); }} />}
-  </>);
+    {TM && tRoot && !who && <div className="tov" role="dialog" aria-modal="true" aria-label={`Thread with ${tRoot.who}`}>
+      <div className="tov-bg" onClick={() => setOpenT(null)} />
+      <div className="tov-panel">
+        <div className="tov-head"><span className="l1">Thread</span><span className="p3 muted">{tRoot.who} · {(tMembers[openT] || []).length} {(tMembers[openT] || []).length === 1 ? 'reply' : 'replies'}</span><span className="grow" />
+          <Tip label="Close thread"><IconButton icon="xmark-regular" aria-label="Close thread" onClick={() => setOpenT(null)} /></Tip></div>
+        <TCtx.Provider value={{ open: () => {}, inThread: true }}>
+          <div className="log tov-log" ref={tovRef}>
+            <div><ItemBlock it={tRoot} now={now} /></div>
+            {(tMembers[openT] || []).length > 0 && <div className="trep">{(tMembers[openT] || []).map((y, i) => <div key={y.it ? y.it.id : y.c ? y.c.id : i} className={y.m ? 'sent' : ''}>{gRow(y.m ? { ...y, m: { ...y.m, quote: null } } : y, i)}</div>)}</div>}
+          </div>
+        </TCtx.Provider>
+        <ChatInput placeholder={`Reply in thread to ${tRoot.who}`} label={`Reply in thread to ${tRoot.who}`} formatting="lists" onAttach={() => {}}
+          onSend={({ text }) => ui.send(tRoot.who, text, tRoot.msg ? { author: tRoot.who, text: tRoot.msg.text } : null, openT)} />
+      </div>
+    </div>}
+  </TCtx.Provider>);
 }
 
 /* ---------- the room ---------- */
@@ -1297,7 +1413,7 @@ function ProtoControls({ onb, setOnb, theme, setTheme, layout, setLayout, onClos
   return (<section className="ctl" aria-label="Prototype controls">
     <header className="ctl-head"><h2 className="h5">Prototype controls</h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec"><div className="ctl-field"><span className="l2">Chat layout</span>
-      <Tabs variant="primary" value={layout} onValueChange={setLayout}><TabList aria-label="Chat layout"><Tab value="tabs">Tabs</Tab><Tab value="global">Global chat</Tab><Tab value="split">Split</Tab></TabList></Tabs></div>
+      <Tabs variant="primary" value={layout} onValueChange={setLayout}><TabList aria-label="Chat layout"><Tab value="global">Global chat</Tab><Tab value="threads">Global + threads</Tab><Tab value="broadcast">Escalations + broadcast</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Proctoring template</span>
       <Tabs variant="primary" value={onb} onValueChange={setOnb}><TabList aria-label="Proctoring template"><Tab value="proctor">Human in the loop</Tab><Tab value="alvy">Human on escalation</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Theme</span>
@@ -1308,7 +1424,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build aq</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bg</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1336,7 +1452,7 @@ function App() {
   useEffect(() => { const t = setInterval(() => { if (playing) setSim(x => x + 0.5 * speed); }, 500); return () => clearInterval(t); }, [playing, speed]);
   const now = Math.floor(sim);
   const [store, setStore] = useState({}); const [pend, setPendMap] = useState({}); const [readAt, setReadAt] = useState({});
-  const [layout, setLayout] = useState(() => new URLSearchParams(location.search).get('layout') === 'split' ? 'split' : new URLSearchParams(location.search).get('layout') === 'tabs' ? 'tabs' : 'global'); const [gPick, setGPick] = useState(false); const [chatFrom, setChatFrom] = useState('list'); const [thread, setThread] = useState(null); const [replyTo, setReplyTo] = useState(null); const [sent, setSent] = useState([]); const [cand, setCand] = useState(null);
+  const [layout, setLayout] = useState(() => { const l = new URLSearchParams(location.search).get('layout'); return ['threads', 'broadcast'].includes(l) ? l : 'global'; });  /* 'threads' and 'broadcast' are variants of the global chat */ const [gPick, setGPick] = useState(false); const [chatFrom, setChatFrom] = useState('list'); const [thread, setThread] = useState(null); const [replyTo, setReplyTo] = useState(null); const [sent, setSent] = useState([]); const [cand, setCand] = useState(null);
   const reset = (t = 0) => { setSim(t); setPlaying(true); setStore({}); setPendMap({}); setReadAt({}); setThread(null); setReplyTo(null); setSent([]); setCand(null); setEpoch(e => e + 1); };
   const ui = { thread: cand, openThread: w => { setChatFrom('card'); setPane('chat'); setCand(w === ALL ? null : w); },   // V3: picking a candidate opens their 1:1 chat
      closeThread: () => setThread(null), replyTo, reply: setReplyTo, sent,
@@ -1351,14 +1467,16 @@ function App() {
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => new URLSearchParams(location.search).get('theme') || document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return (<Ctx.Provider value={{ now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout, pane, setPane, gPick, chatOn: !!on.chat }}>
+  return (<Ctx.Provider value={{ now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
     <main className="app">
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title="Python Developer assessment · Live proctoring"
         actions={<Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
       <div className="room">
         <div className="grid-area"><div className="centreph"><span className="h4">Video grid or signal UI</span><span className="p3">Out of scope: only the chat panel is designed here.</span></div></div>
-        <RtPushPane className="chatpane v3" side="right" title={layout === 'split' ? (pane === 'alerts' ? 'Escalations' : 'Candidate chat') : layout === 'global' ? 'Global chat' : 'Escalations & Candidate Chat'} width={420} open={chatOpen}
-          actions={<>{layout === 'global' && <Tip label="Find a candidate chat"><IconButton icon="magnifying-glass" aria-label="Find a candidate chat" pressed={gPick} onClick={() => { setCand(null); setGPick(p => !p); }} /></Tip>}<Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip></>}>
+        <RtPushPane className={'chatpane v3' + (layout === 'broadcast' ? ' bcast' : '')} side="right" title={layout === 'split' ? (pane === 'alerts' ? 'Escalations' : 'Candidate chat') : layout === 'global' || layout === 'threads' || layout === 'broadcast' ? (gPick ? 'Candidate chat' : 'Global chat') : 'Escalations & Candidate Chat'} width={420} open={chatOpen}
+          actions={<>{(layout === 'global' || layout === 'threads' || layout === 'broadcast') && (gPick
+            ? <Tip label="Back to global chat"><span className="hbadge"><IconButton icon="bell" aria-label={`Back to global chat${openEsc ? `, ${openEsc} escalations waiting` : ''}`} onClick={() => { setCand(null); setGPick(false); }} />{openEsc > 0 && <span className="hb"><Badge type="number" color="red" count={openEsc} /></span>}</span></Tip>
+            : <Tip label="Candidate chats"><span className="hbadge"><IconButton icon="users" aria-label={`Candidate chats${unreadMsgs ? `, ${unreadMsgs} unread messages` : ''}`} onClick={() => { setCand(null); setGPick(true); }} />{unreadMsgs > 0 && <span className="hb"><Badge type="number" color="red" count={unreadMsgs} /></span>}</span></Tip>)}<Tip label="Minimise chat"><IconButton icon="minus" aria-label="Minimise chat" onClick={() => setChatOpen(false)} /></Tip></>}>
           <StreamPane key={epoch + JSON.stringify(on)} items={items} />
         </RtPushPane>
         <RtVerticalStrip position="right" aria-label="Room tools" top={layout === 'split' ? <>
