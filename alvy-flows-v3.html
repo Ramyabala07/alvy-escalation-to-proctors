@@ -173,14 +173,7 @@
   .idlink { all: unset; cursor: pointer; color: var(--interactive-link); }
   .idlink:hover { text-decoration: underline; }
   .reqd { color: var(--error-emphasis); white-space: nowrap; }
-  .acard.req, .crow2.req { background: color-mix(in srgb, var(--error-strong) 10%, var(--bg-surface)); }   /* global chat: escalations carry only a light red tint, FYI incidents stay plain */
-  .crow2.req.attn { border-left: 1px solid var(--border-subtle); } .acard.req.attn::before { display: none; }   /* no red edge on top of the tint */
-  .crow2.req.attn.sus { border-left: 3px solid var(--error-strong); } .acard.req.attn.sus::before { display: block; }   /* except a suspension request: tint and a red edge */
   .v3log { scrollbar-gutter: stable; } .v3log.glog { padding-bottom: 56px; }   /* the scrollbar and the +N new pill never sit on a card */
-  .crow2.req:hover { background: color-mix(in srgb, var(--error-strong) 14%, var(--bg-surface)); }
-  /* inside a tinted card, hover and open states darken the red instead of turning grey */
-  .acard.req .ahb:hover, .acard.req .hov:hover, .acard.req .hov[aria-expanded="true"], .acard.req .ckh:hover, .acard.req .ckh[aria-expanded="true"], .acard.req .rbtn:hover { background: color-mix(in srgb, var(--error-strong) 16%, var(--bg-surface)); }
-  .acard.req .details .r:has(.rbtn):hover { background: color-mix(in srgb, var(--error-strong) 16%, var(--bg-surface)); }
   .ctime { color: var(--text-subtle); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .typing { padding: 4px 16px 10px; background: var(--bg-muted); flex: none; }
   .idgo { display: inline-flex; align-items: center; gap: 4px; }
@@ -507,10 +500,10 @@ const Outcome = ({ d }) => { const ui = useContext(Ctx).ui; return <div classNam
   {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>; };
 function CardA({ s, onCollapse, startOpen }) {
   const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
-  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.onb) && !done;
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const esc = !!(ic && ic.escalated) && !done;   // every open escalation carries a red left edge, no tint
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
   useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
-  return (<article className={'acard' + (done ? ' done' : '') + (s.attention && !done ? ' attn' : '') + (req ? ' req' : '') + (s.sus ? ' sus' : '')} aria-label={`${s.ask} ${s.who}`}>
+  return (<article className={'acard' + (done ? ' done' : '') + ((s.attention || esc) && !done ? ' attn' : '')} aria-label={`${s.ask} ${s.who}`}>
     {onCollapse
       ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</button></Tip>
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</div>}
@@ -564,8 +557,8 @@ function BubbleB({ s, onCollapse, startOpen }) {
 }
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
-  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const req = !!(ic && ic.escalated && cx.layout === 'global' && !cx.bcast && !s.done && !s.onb);   /* the broadcast variant shows only escalations, so no tint; a finished card has nothing left to decide */   // global chat: an escalation reads differently from an FYI incident
-  return (<button className={'crow2' + (s.attention ? ' attn' : '') + (req ? ' req' : '') + (s.sus ? ' sus' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+  const ic = useContext(ItemCtx); const esc = !!(ic && ic.escalated) && !s.done;   // every open escalation carries a red left edge, no tint
+  return (<button className={'crow2' + (s.attention || esc ? ' attn' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     <Avatar size="xs" src={av(s.who)} name={s.who} />
     <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</span>
@@ -1439,7 +1432,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bo</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bp</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
