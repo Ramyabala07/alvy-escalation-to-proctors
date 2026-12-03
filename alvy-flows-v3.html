@@ -192,6 +192,9 @@
   .tfoot.card { margin-left: 12px; }
   .tfoot::before { content: ""; position: absolute; left: 0; top: -8px; bottom: 10px; width: 10px; border-left: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-left-radius: 10px; }
   .tlink { all: unset; cursor: pointer; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; color: var(--interactive-link); border-radius: 4px; }
+  .tsx { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }   /* your thread reply in the stream, with its link */
+  .tsx.tjoin { position: relative; margin-right: 15px; padding-right: 16px; }
+  .tsx.tjoin::before { content: ""; position: absolute; right: 0; top: -16px; height: 38px; width: 10px; border-right: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-right-radius: 10px; }   /* links your reply to the thread above it */
   .tlink:hover { text-decoration: underline; } .tlink:focus-visible { box-shadow: var(--focus-ring); }
   .bnote { display: flex; align-items: center; gap: 6px; padding: 8px 16px 0; color: var(--text-subtle); background: var(--bg-surface); flex: none; }
   .tlink .tnew { width: 6px; height: 6px; border-radius: 50%; background: var(--interactive-primary); }
@@ -201,7 +204,15 @@
   .tov-panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; animation: tovIn var(--duration-base) var(--ease-out); }
   .tov-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px 16px; color: var(--text-primary); }
   .tov-log { background: transparent; gap: 12px; }
-  .trep { position: relative; margin-left: 15px; padding-left: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1.5px solid var(--border-strong); }
+  .trep { display: flex; flex-direction: column; gap: 12px; }
+  /* one thread line down the left, starting under the original; every reply loops off it into its bubble (yours run across to the right-aligned bubble) */
+  .tr { position: relative; margin-left: 15px; padding-left: 20px; --ey: 22px; }
+  .tr::before { content: ""; position: absolute; left: 0; top: -12px; height: calc(var(--ey) + 12px); width: 16px; border-left: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-left-radius: 12px; }
+  .tr:not(:last-child)::after { content: ""; position: absolute; left: 0; top: var(--ey); bottom: -12px; border-left: 1.5px solid var(--border-strong); }
+  .tr.r { display: flex; align-items: flex-start; --ey: 26px; }
+  .tr.r::before { width: 20px; }
+  .tr.r > .tcon { flex: 1; align-self: flex-start; margin-top: calc(var(--ey) - 1.5px); margin-right: 6px; border-top: 1.5px solid var(--border-strong); min-width: 4px; }
+  .tr.r > .sent { align-self: auto; }
   .tov .ts-chat-input { background: var(--bg-surface); }
   @keyframes tovIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
   @keyframes tovFade { from { opacity: 0; } }
@@ -910,7 +921,7 @@ function CandMsg({ m }) {
   // threads variant: hover shows "Reply in thread"; a long press (hold ~0.5 s) lifts the bubble and opens the thread, as in iMessage
   const hold = tc && !tc.inThread && tid ? { onPointerDown: e => { if (e.button) return; setPress(true); lp.current = setTimeout(() => { setPress(false); tc.open(tid); }, 450); },
     onPointerUp: () => { clearTimeout(lp.current); setPress(false); }, onPointerLeave: () => { clearTimeout(lp.current); setPress(false); }, onContextMenu: e => e.preventDefault() } : {};
-  const acts = tc && tc.inThread ? undefined : tc && tid ? [{ icon: 'reply-regular', label: 'Reply in thread', onClick: () => tc.open(tid) }]
+  const acts = tc && tc.inThread ? (tc.quote ? [{ icon: 'reply-regular', label: `Quote ${m.who}`, onClick: () => tc.quote({ author: m.who, text: m.text, time: m.time }) }] : undefined) : tc && tid ? [{ icon: 'reply-regular', label: 'Reply in thread', onClick: () => tc.open(tid) }]
     : [{ icon: 'reply-regular', label: `Reply to ${m.who}`, onClick: () => ui.reply({ to: m.who, author: m.who, text: m.text, time: m.time }) }];
   // Figma "Broadcast": the candidate's own bubble with avatar + ID once per run (grouped after that); hovering shows a reply arrow
   const author = ui.thread === m.who ? m.who : <Tip label={`Open chat with ${m.who}`}><button className="idlink idgo" onClick={() => ui.openThread(m.who)}>{m.who}<Icon name="chevron-right" size={12} /></button></Tip>;
@@ -1289,13 +1300,14 @@ function StreamPane({ items }) {
   const gList = BC ? [...visible.filter(isAct).map(it => ({ t: effAt(it), it })), ...ui.sent.filter(m => m.to === ALL).map(m => ({ t: m.t, m }))].sort(gSort) : regroup([...gItems.map(it => ({ t: effAt(it), it })), ...(gf.action || gf.onboarding ? [] : logs.filter(e => e.kind === 'alvymsg').map(e => ({ t: e.t, a: e }))), ...(anyF ? [] : [...ui.sent.map(m => ({ t: m.t, m })), ...creps])].sort(gSort));   // what you send sits in the stream too
   // Threads variant: members fold under their thread's first message (or card); the stream keeps only thread starters and unthreaded messages
   const TM = G && ctx.threads && !anyF;
-  const [openT, setOpenT] = useState(null);
+  const [openT, setOpenT] = useState(null); const [tReply, setTReply] = useState(null);   // a candidate message you are quoting inside the open thread
+  useEffect(() => { setTReply(null); }, [openT]);
   const tOf = x => x.it ? (THREAD_OF[x.it.id] || null) : x.a ? (x.a.src ? (THREAD_OF[x.a.src] || x.a.src) : INC_OF[x.a.who] || null) : x.m ? (x.m.tid || null) : x.c ? x.c.tid : null;
   const tMembers = {}; let gMain = gList;
   if (TM) {
     const handled = visible.filter(it => it.uc === 'handled' && THREAD_OF[it.id]).map(it => ({ t: it.appear, it }));
     const vis = new Set(visible.map(it => it.id)); gMain = [];
-    for (const x of [...gList, ...handled].sort(gSort)) { const r = tOf(x); if (r && vis.has(r) && !(x.it && x.it.id === r)) (tMembers[r] = tMembers[r] || []).push(x); else gMain.push(x); }
+    for (const x of [...gList, ...handled].sort(gSort)) { const r = tOf(x); if (r && vis.has(r) && !(x.it && x.it.id === r)) { (tMembers[r] = tMembers[r] || []).push(x); if (x.m) gMain.push(x); } else gMain.push(x); }   // your own thread reply also shows in the stream, with a link back to its thread
     const lastK = x => { const mem = x.it && tMembers[x.it.id]; return Math.max(gKey2(x), ...(mem || []).map(gKey2)); };
     gMain = regroup(gMain.map(x => ({ x, k: lastK(x) })).sort((a, b) => a.k - b.k || a.x.t - b.x.t).map(o => o.x));
   }
@@ -1332,7 +1344,8 @@ function StreamPane({ items }) {
               {[['action', 'Needs action', nOpen], ...(HITL ? [['onboarding', 'Onboarding', nOnb]] : []), ['incidents', 'Incidents', incidents.length]].map(([k, l, n]) => <button key={k} className="qchip" aria-pressed={gf[k]} aria-label={gf[k] ? `${l}, on. Remove filter` : l} onClick={() => setGf(f => ({ ...f, [k]: !f[k] }))}>{l}{n > 0 && <span className="qn">{n}</span>}{gf[k] && <span className="qx"><Icon name="xmark-regular" size={12} /></span>}</button>)}
             </div>}
             <div className="lwrap"><div className="log v3log glog" ref={gRef}>
-              {gMain.map((x, i) => { const f = TM ? tFoot(x) : null; return <div key={x.it ? x.it.id : x.c ? x.c.id : (x.a ? 'a' : 's') + i} className={'sx' + (x.m ? ' sent' : '') + (f ? ' troot' : '')}>{gRow(x, i)}{f}</div>; })}
+              {gMain.map((x, i) => { const f = TM ? tFoot(x) : null; const pv = gMain[i - 1]; const joined = TM && x.m && x.m.tid && pv && ((pv.it && pv.it.id === x.m.tid) || (pv.m && pv.m.tid === x.m.tid)); const tl = TM && x.m && x.m.tid && tMembers[x.m.tid];   // your thread reply sits in the stream; the link is the thread above it, so no extra "View thread" line
+                return <div key={x.it ? x.it.id : x.c ? x.c.id : (x.a ? 'a' : 's') + i} className={'sx' + (x.m ? ' sent' : '') + (f ? ' troot' : '') + (tl ? ' tsx' : '') + (joined ? ' tjoin' : '')}>{gRow(x, i)}{f}</div>; })}
               {gList.length === 0 && BC && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>Nothing needs you</span><span className="p3">Escalations from Alvy appear here.</span></div>}
               {gList.length === 0 && !BC && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>{anyF ? 'Nothing here yet' : 'No activity yet'}</span><span className="p3">{anyF ? 'Clear a filter to see everything.' : 'Candidate messages and escalations appear here.'}</span></div>}
             </div><NewPill n={nG} go={goG} /></div>
@@ -1381,14 +1394,15 @@ function StreamPane({ items }) {
       <div className="tov-panel">
         <div className="tov-head"><span className="l1">Thread</span><span className="p3 muted">{tRoot.who} · {(tMembers[openT] || []).length} {(tMembers[openT] || []).length === 1 ? 'reply' : 'replies'}</span><span className="grow" />
           <Tip label="Close thread"><IconButton icon="xmark-regular" aria-label="Close thread" onClick={() => setOpenT(null)} /></Tip></div>
-        <TCtx.Provider value={{ open: () => {}, inThread: true }}>
+        <TCtx.Provider value={{ open: () => {}, inThread: true, quote: setTReply }}>
           <div className="log tov-log" ref={tovRef}>
             <div><ItemBlock it={tRoot} now={now} /></div>
-            {(tMembers[openT] || []).length > 0 && <div className="trep">{(tMembers[openT] || []).map((y, i) => <div key={y.it ? y.it.id : y.c ? y.c.id : i} className={y.m ? 'sent' : ''}>{gRow(y.m ? { ...y, m: { ...y.m, quote: null } } : y, i)}</div>)}</div>}
+            {(tMembers[openT] || []).length > 0 && <div className="trep">{(tMembers[openT] || []).map((y, i) => <div key={y.it ? y.it.id : y.c ? y.c.id : i} className={'tr ' + (y.m ? 'r' : 'l')}>{y.m && <span className="tcon" />}{gRow(y.m && y.m.quote?.auto ? { ...y, m: { ...y.m, quote: null } } : y, i)}</div>)}</div>}
           </div>
         </TCtx.Provider>
-        <ChatInput placeholder={`Reply in thread to ${tRoot.who}`} label={`Reply in thread to ${tRoot.who}`} formatting="lists" onAttach={() => {}}
-          onSend={({ text }) => ui.send(tRoot.who, text, tRoot.msg ? { author: tRoot.who, text: tRoot.msg.text } : null, openT)} />
+        <ChatInput placeholder={tReply ? `Reply to ${tReply.author}` : `Reply in thread to ${tRoot.who}`} label={tReply ? `Reply to ${tReply.author}` : `Reply in thread to ${tRoot.who}`} formatting="lists" onAttach={() => {}}
+          reply={tReply ? { from: 'received', author: tReply.author, time: tReply.time, text: tReply.text } : undefined} onReplyDismiss={() => setTReply(null)}
+          onSend={({ text }) => { ui.send(tRoot.who, text, tReply ? { author: tReply.author, text: tReply.text } : tRoot.msg ? { author: tRoot.who, text: tRoot.msg.text, auto: true } : null, openT); setTReply(null); }} />
       </div>
     </div>}
   </TCtx.Provider>);
@@ -1424,7 +1438,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bg</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V3 · build bl</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
