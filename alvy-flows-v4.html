@@ -130,6 +130,7 @@
   /* a card waiting its turn is one line */
   .crow2 { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-family: inherit; transition: background var(--duration-fast) var(--ease-out); }
   .crow2:hover { background: var(--bg-muted); }
+  .crow2.done { opacity: .6; transition: opacity var(--duration-fast) var(--ease-out); } .crow2.done:hover, .crow2.done:focus-visible { opacity: 1; }   /* a decided row dims like a decided card */
   .crow2:focus-visible { box-shadow: var(--focus-ring); }
   .crow2 .cx { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text-primary); }
   .crow2 .pv { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -236,7 +237,8 @@
   .r .tx .l { color: var(--text-primary); } .r .tx .v { color: var(--text-secondary); }
   .r .tm { color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
   .r .tx .l { display: flex; align-items: center; gap: 6px; }
-  .r.sel { }
+  .cnav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; } .cnav.l { left: 8px; } .cnav.r { right: 8px; }   /* step to the previous or next event */
+  .ccap { position: absolute; left: 8px; top: 8px; z-index: 2; padding: 2px 8px; border-radius: var(--radius-sm); background: rgba(9, 9, 11, .72); color: #fff; pointer-events: none; }   /* which event this evidence is */
   .crow2 .rt { display: flex; align-items: center; gap: 6px; }
 
   .r.decided .tx .l { color: var(--text-subtle); }
@@ -347,7 +349,7 @@
   .tc-q { display: block; } .tc-q + .tc-q { margin-top: 4px; opacity: .9; }
   .tc-tl { padding-left: 4px; } .tc-tli { display: flex; flex-direction: column; } .tc-tli .muted { color: var(--text-secondary); }
   .tc-thumbs { display: flex; gap: 6px; } .tc-thumbs .idv-t img { width: 56px; height: 40px; }
-  .story { margin: 0; color: var(--text-body); } .acard .story { padding: 0 12px 2px; }
+  .story { margin: 0; color: var(--text-body); } .acard .story { padding: 0 12px 6px; }   /* 4px more air between the summary and the evidence */
   .ttl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; } .rsn { color: var(--text-secondary); } .bb-body .rsn { color: rgba(255, 255, 255, .75); }
   .acard.attn::before { inset: 0 auto 0 0; width: 3px; height: auto; background: var(--error-strong); z-index: 3; pointer-events: none; }   /* above the evidence, which used to cover it */   /* needs attention: a red edge on the left, no tint */
   .crow2.attn { border-left: 3px solid var(--error-strong); }
@@ -370,9 +372,12 @@
   .chk2 { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px 12px; }
   .hovrow { display: flex; align-items: center; border-top: 1px solid var(--border-subtle); padding-right: 8px; } .hovrow:hover { background: var(--bg-muted); }
   .hovrow .hov { border-top: 0; flex: 1; } .hovrow .hov:hover, .hovrow .hov[aria-expanded="true"] { background: none; }
-  .details { display: flex; flex-direction: column; padding: 2px 12px 8px; }
+  .details { display: flex; flex-direction: column; padding: 2px 12px 8px; } .details:has(+ .polls) { padding-bottom: 0; }   /* the event rows and the action rows stack with no gap */
   .polls { display: flex; flex-direction: column; border-top: 1px solid var(--border-subtle); } .polls .ts-chat-poll-option { width: 100%; } .polls .ts-chat-poll-option--bottom { border-radius: 0; }   /* actions: Tessera poll rows, one label each */
   .acard.attn .polls, .acard.attn .bar { position: relative; z-index: 4; background: var(--bg-surface); }   /* the red edge stops above the footer */
+  .qjump .ts-chat-bubble__quote, .cmsg.qa .ts-chat-bubble__quote { cursor: pointer; }
+  .cmsg.flash, .logmsg.flash { animation: flashmsg 1.8s var(--ease-out); border-radius: var(--radius-xl); } @keyframes flashmsg { 0%, 35% { box-shadow: 0 0 0 4px var(--interactive-primary); } 100% { box-shadow: 0 0 0 4px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .cmsg.flash, .logmsg.flash { animation: none; } }
   .mwrap { position: relative; flex: none; } .mlist { position: absolute; left: 12px; right: 12px; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); z-index: 5; }
   .mlist button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-md); cursor: pointer; color: var(--text-primary); } .mlist button:hover, .mlist button:focus-visible { background: var(--bg-elevated); }
   .mention { background: color-mix(in srgb, #fff 22%, transparent); border-radius: 4px; padding: 0 3px; font-weight: 500; }
@@ -469,10 +474,13 @@ const Tip = ({ label, children }) => <Tooltip content={label}>{children}</Toolti
 const AlvyMark = () => <span className="alvy-mark" aria-hidden="true"><Icon name="sparkle-solid" size={10} /></span>;
 const Urg = ({ u }) => { const ic = useContext(ItemCtx); if (!u) return null; const hot = u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300); return ( <Tip label={u.mode === 'left' ? 'Time until this incident closes' : 'Time waiting for you'}><span className="urg p3" tabIndex={0} data-hot={hot}><Icon name="clock" size={12} />{mmss(u.s)}</span></Tip>); };
 const PlayIcon = () => <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>;
-function Clip({ it }) {
+function Clip({ it, nav }) {
   const [play, setPlay] = useState(false);
   useEffect(() => setPlay(false), [it.still]);
   return (<div className="clip"><img src={play && it.clip ? it.clip : it.still} alt={it.alt} />
+    {it.label && <span className="ccap l2" aria-hidden="true">{it.label}{it.ord ? ` · ${it.ord}` : ''}{it.time ? ` · ${it.time}` : ''}</span>}
+    {nav && nav.n > 1 && <span className="cnav l"><Tip label="Previous event"><IconButton variant="overlay" size={20} icon="chevron-left" aria-label="Previous event" onClick={() => nav.go(-1)} /></Tip></span>}
+    {nav && nav.n > 1 && <span className="cnav r"><Tip label="Next event"><IconButton variant="overlay" size={20} icon="chevron-right" aria-label="Next event" onClick={() => nav.go(1)} /></Tip></span>}
     {it.clip && !play && <Tip label="Play clip"><button className="playbtn" onClick={() => setPlay(true)} aria-label={`Play clip: ${it.label} at ${it.time}`}><PlayIcon /></button></Tip>}
     {it.clip && play && <span className="stop"><Tip label="Stop clip"><IconButton variant="overlay" icon="pause" aria-label="Stop clip" onClick={() => setPlay(false)} /></Tip></span>}</div>);
 }
@@ -482,7 +490,7 @@ function Pair({ who, left, right }) {
       <img src={p.src} alt="" /><span className="tag"><Chip color="gray">{p.label}</Chip></span></button>)}</div>
     {z && ReactDOM.createPortal(<div className="viewer" role="dialog" aria-label={`${who} · ${z.label}`}><DocumentViewer fileName={`${who} · ${z.label}`} onClose={() => setZ(null)} defaultFit="width"><img src={z.src} alt={`${z.label} photo of ${who}`} style={{ width: 640 }} /></DocumentViewer></div>, document.body)}</>);
 }
-const Evidence = ({ s }) => s.evidence?.kind === 'clips' ? <Clip it={s.evidence.items[s.sel ?? 0]} />
+const Evidence = ({ s }) => s.evidence?.kind === 'clips' ? <Clip it={s.evidence.items[s.sel ?? 0]} nav={s.step ? { i: s.sel ?? 0, n: s.evidence.items.length, go: s.step } : null} />
   : s.evidence?.kind === 'pair' ? <Pair who={s.who} left={s.evidence.left} right={s.evidence.right} /> : null;
 const StatusIcon = () => null;   // no check mark on finished cards: the text says what happened
 const detailsOf = (s, ro) => typeof s.details === 'function' ? s.details(ro) : s.details;
@@ -511,7 +519,7 @@ function CardA({ s, onCollapse, startOpen }) {
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</div>}
     <div className="asub"><AvOpen who={s.who} size="sm" />
       <div className="t"><div className="ttl"><h3 className="l1 ask">{s.ask}</h3>{s.reason && <span className="p3 rsn">{s.reason}</span>}</div>
-        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}</div></div></div>
+        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}{s.rowNote && s.rowReason && <span>· {s.rowReason}</span>}</div>{s.rowNote && <div className="meta p3">{s.rowNote}</div>}</div></div>
     {s.quote && <blockquote className="ts-chat-bubble__quote"><div className="ts-chat-bubble__quote-text">{s.quote.author !== s.who && <span className="ts-chat-bubble__quote-author">{s.quote.author}</span>}<span className="ts-chat-bubble__quote-body">{s.quote.text}</span></div></blockquote>}
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
     {(!done || open) && (s.body || <Evidence s={s} />)}
@@ -557,9 +565,9 @@ function BubbleB({ s, onCollapse, startOpen }) {
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
   const ic = useContext(ItemCtx); const esc = !!(ic && ic.escalated) && !s.done;   // every open escalation carries a red left edge, no tint
-  return (<button className={'crow2' + (s.attention || esc ? ' attn' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+  return (<button className={'crow2' + (s.attention || esc ? ' attn' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     <Avatar size="xs" src={av(s.who)} name={s.who} />
-    <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv">{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span></span>
+    <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv" title={[s.who, s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)].filter(Boolean).join(' · ')}>{s.who}{(s.quote || s.rowReason || s.reason) && ' · '}{s.quote ? `“${s.quote.text}”` : (s.rowReason || s.reason)}</span>{s.rowNote && <span className="p3 pv">{s.rowNote}</span>}</span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} /> : <span className="p3 ctime">{s.time}</span>}</span>
   </button>);
 }
@@ -603,9 +611,9 @@ function TPoll({ s, chosen, reply, children }) {
 function View({ s }) {
   const v = useContext(Ctx).variant; const ic = useContext(ItemCtx); const tcx = useContext(TCtx); const [exp, setExp] = useState(false);
   if (tcx && s.quote) s = { ...s, quote: null };   // threads: the card sits under the message it answers, so it doesn't quote it again
-  // threads: a finished card (decided by you, or handled by Alvy) sits as one compact row and opens on click
-  if (tcx && s.done && !exp) return <CardRow s={{ ...s, rowReason: s.done.text }} onOpen={() => setExp(true)} />;
-  if (tcx && s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} />;
+  // a finished card (decided by you, or handled by Alvy) goes back to one compact row and opens or closes on click
+  if (s.done && !exp) return <CardRow s={{ ...s, quote: null, rowReason: s.done.text }} onOpen={() => setExp(true)} />;   /* the row says what was decided, not what was asked */
+  if (s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} />;
   if (ic && ic.resolved && s.done) return <ResolvedItem s={s} doneAt={ic.doneAt} />;
   if (ic && !s.done && !ic.focused) return <CardRow s={s} onOpen={ic.open} />;
   const collapse = ic && !s.done ? ic.collapse : undefined;
@@ -635,12 +643,12 @@ function Suspension({ k, id, age }) {
   const d = SUS[k]; const now = useNow(); const v = useContext(Ctx).variant;
   const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0); const [sel, setSel] = useState(null); const [clipIt, setClipIt] = useState(null);
   usePending(id, d.who, 'urgent', st === 'open');
-  const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
+  const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, ord: ORD[i], time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
   const cur = sel ?? d.times.length - 1;
   return <View s={{
     who: d.who, time: d.time, ask: d.head, reason: 'SOP limit reached', attention: true, sus: true, urgency: st === 'open' ? { mode: 'wait', s: age } : null,
     evidence: d.idv ? { kind: 'pair', left: { label: 'ID on file', src: `${M}id-two2.jpg` }, right: { label: 'Now', src: `${M}live-table.jpg` } } : { kind: 'clips', items },
-    sel: cur, summary: d.sum, story: d.story, eventsOpen: true,
+    sel: cur, step: dl => setSel((cur + dl + d.times.length) % d.times.length), summary: d.sum, story: d.story, eventsOpen: true,
     tess: (SELF) => <>
       <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={d.head}
         images={items ? items.slice(-2).map(it => ({ src: it.still, alt: it.alt, onOpen: () => setClipIt(it) })) : [{ src: `${M}id-two2.jpg`, alt: 'ID on file' }, { src: `${M}live-table.jpg`, alt: 'Live capture now' }]}>{d.story}</ChatAlert>
@@ -649,7 +657,7 @@ function Suspension({ k, id, age }) {
       <TPoll s={SELF} chosen={st === 'suspended' ? 'suspend' : st === 'declined' ? 'decline' : null}>{`SOP limit reached. Suspend ${d.who}?`}</TPoll>
       {clipIt && <TModal title={`${clipIt.label} · ${clipIt.time}`} onClose={() => setClipIt(null)}><Clip it={clipIt} /></TModal>}
     </>,
-    details: () => d.times.map((tm, i) => <div key={i} className={'r' + (items && i === cur ? ' sel' : '')}>{items
+    details: () => d.times.map((tm, i) => <div key={i} className="r">{items
       ? <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${d.label} at ${tm}`}><Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} /></button>
       : <Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} bad />}</div>),
     choices: ACTIONS.suspension,
@@ -681,10 +689,10 @@ function Incident({ k, id, age }) {
   const isNew = evs.some(e => e.delay > 0 && age - e.delay < 10);
   const status = allDis ? 'Dismissed by you' : ack ? (nDis ? `Acknowledged by you · ${nDis} event${nDis > 1 ? 's' : ''} dismissed` : 'Acknowledged by you') : nDis ? `${nDis} dismissed by you` : 'Handled by Alvy';   // incidents take acknowledge or dismiss; single events only dismiss
   const s = {
-    who: d.who, time: d.time, ask: evs[cur].label, reason: `Incident ${d.n} · ${closed ? 'closed' : 'open'}`,
-    rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'} · ${status}`, rowChip: isNew ? 'New event' : null,
-    evidence: { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: cur, eventsOpen: true, hideStatus: true,
-    details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (i === cur ? ' sel' : '') + (dis[e.id] ? ' decided' : '')}>
+    who: d.who, time: d.time, ask: evs[cur].label,
+    rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'}`, rowNote: status, rowChip: isNew ? 'New event' : null,
+    evidence: { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: cur, step: dl => setSel((cur + dl + evs.length) % evs.length), eventsOpen: true, hideStatus: true,
+    details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (dis[e.id] ? ' decided' : '')}>
       <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={fresh && !dis[e.id]} /></button>
       <span className="acts">{dis[e.id] ? <Tip label="Undo"><IconButton icon="arrow-rotate-left" aria-label={`Undo dismissing ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: false }))} /></Tip>
         : <Tip label="Dismiss as false detection"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: true }))} /></Tip>}</span>
@@ -929,6 +937,24 @@ function Mentionable({ enabled, children }) {
     {opts.length > 0 && <ul className="mlist" role="listbox" aria-label="Tag a candidate">{opts.map(w => <li key={w} role="option"><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pick(w)}><Avatar size="xs" src={av(w)} name={w} /><span className="l2">{w}</span></button></li>)}</ul>}
     {children}</div>;
 }
+/* "Sent to C15815": the candidate ID is a link to that candidate's 1:1 chat */
+function SentTo({ m }) {
+  const ui = useContext(Ctx).ui; if (m.to === ALL) return 'Sent to all candidates';
+  const ws = m.targets || [m.to];
+  return <>Sent to {ws.map((w, i) => <React.Fragment key={w}>{i > 0 && ', '}<button className="idlink idgo" onClick={() => ui.openThread(w)}>{w}</button></React.Fragment>)}</>;
+}
+const flashEl = el => { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); };
+/* a candidate quoting one of Alvy's messages: clicking the quote takes you to that Alvy message */
+const jumpAlvy = (e, m) => {
+  const q = m.quote; if (!q || !/^Alvy/.test(q.author) || !e.target.closest('.ts-chat-bubble__quote')) return;
+  const log = e.currentTarget.closest('.log'); const key = m.who + '|' + q.text; const el = log && [...log.querySelectorAll('[data-aq]')].find(x => x.dataset.aq === key); if (el) flashEl(el);
+};
+/* clicking the quote inside a message you sent takes you to the candidate message it quotes, and flashes it */
+const jumpQuote = (e, q) => {
+  if (!q || !q.id || !e.target.closest('.ts-chat-bubble__quote')) return;
+  const log = e.currentTarget.closest('.log'); const el = log && log.querySelector(`[data-mid="${q.id}"]`); if (!el) return;
+  flashEl(el);
+};
 function CandMsg({ m }) {
   const ui = useContext(Ctx).ui; const tc = useContext(TCtx); const [press, setPress] = useState(false); const lp = useRef(null);
   const tid = m.tid || m.id;
@@ -936,10 +962,10 @@ function CandMsg({ m }) {
   const hold = tc && !tc.inThread && tid ? { onPointerDown: e => { if (e.button) return; setPress(true); lp.current = setTimeout(() => { setPress(false); tc.open(tid); }, 450); },
     onPointerUp: () => { clearTimeout(lp.current); setPress(false); }, onPointerLeave: () => { clearTimeout(lp.current); setPress(false); }, onContextMenu: e => e.preventDefault() } : {};
   const acts = tc && tc.inThread ? (tc.quote ? [{ icon: 'reply-regular', label: `Quote ${m.who}`, onClick: () => tc.quote({ author: m.who, text: m.text, time: m.time }) }] : undefined) : tc && tid ? [{ icon: 'reply-regular', label: 'Reply in thread', onClick: () => tc.open(tid) }]
-    : [{ icon: 'reply-regular', label: `Reply to ${m.who}`, onClick: () => ui.reply({ to: m.who, author: m.who, text: m.text, time: m.time }) }];
+    : [{ icon: 'reply-regular', label: `Reply to ${m.who}`, onClick: () => ui.reply({ to: m.who, author: m.who, text: m.text, time: m.time, id: m.id }) }];
   // Figma "Broadcast": the candidate's own bubble with avatar + ID once per run (grouped after that); hovering shows a reply arrow
   const author = ui.thread === m.who ? m.who : <Tip label={`Open chat with ${m.who}`}><button className="idlink idgo" onClick={() => ui.openThread(m.who)}>{m.who}<Icon name="chevron-right" size={12} /></button></Tip>;
-  return (<div className={'cmsg' + (hold.onPointerDown ? ' lp' : '')} data-press={press} {...hold}><ChatBubble author={m.grouped ? undefined : author} avatar={m.grouped ? undefined : av(m.who)} grouped={!!m.grouped} time={m.time}
+  return (<div className={'cmsg' + (hold.onPointerDown ? ' lp' : '') + (m.quote && /^Alvy/.test(m.quote.author) ? ' qa' : '')} data-mid={m.id} data-press={press} onClick={e => jumpAlvy(e, m)} {...hold}><ChatBubble author={m.grouped ? undefined : author} avatar={m.grouped ? undefined : av(m.who)} grouped={!!m.grouped} time={m.time}
     reply={m.quote ? { author: m.quote.author, text: m.quote.text } : undefined} actions={acts}>{m.text}</ChatBubble></div>);
 }
 
@@ -1330,10 +1356,10 @@ function StreamPane({ items }) {
   useEffect(() => { if (!TM) setOpenT(null); }, [TM]);
   useEffect(() => { if (!openT) return; const k = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpenT(null); } }; document.addEventListener('keydown', k, true); return () => document.removeEventListener('keydown', k, true); }, [openT]);
   const gRow = (x, i) => x.it ? <ItemBlock it={x.it} now={now} />
-    : x.a ? <div className="logmsg"><ChatBubble from="agent" avatar={ALVY_AV} time={x.a.time}
+    : x.a ? <div className="logmsg" data-aq={x.a.who + '|' + x.a.text}><ChatBubble from="agent" avatar={ALVY_AV} time={x.a.time}
         author={<span>Alvy (AI) · {x.a.label}{' to '}{ui.thread === x.a.who ? x.a.who : <button className="idlink idgo" onClick={() => ui.openThread(x.a.who)}>{x.a.who}<Icon name="chevron-right" size={12} /></button>}</span>}>{x.a.text}</ChatBubble></div>
     : x.c ? <CandMsg m={x.c} />
-    : <div className="sent"><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : `Sent to ${x.m.to}`} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}><Mentions text={x.m.text} /></ChatBubble></div>;
+    : <div className={'sent' + (x.m.quote && x.m.quote.id ? ' qjump' : '')} onClick={e => jumpQuote(e, x.m.quote)}><ChatBubble from="sent" time="now" status="delivered" statusLabel={<SentTo m={x.m} />} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}><Mentions text={x.m.text} /></ChatBubble></div>;
   const gId = x => x.it ? x.it.id : null;
   const tFoot = x => { const id = gId(x); const mem = id && tMembers[id]; if (!mem || !mem.length) return null;
     const cards = mem.filter(y => y.it && isAct(y.it)); const isNew = mem.length > (seenT[id] ?? 0) && mem.some(y => y.c || y.a);
@@ -1391,8 +1417,8 @@ function StreamPane({ items }) {
         <section className="view" aria-label={who ? `Chat with ${who}` : 'Chat'} aria-hidden={!who}>
           {who && <ChatHeader size="sm" title={who} avatar={av(who)} onBack={goBack} backLabel="Back" />}
           <div className="lwrap"><div className="log" ref={chatRef}>
-            {chat.map((x, i) => <div key={i} className="cx1">{x.k === 'log' ? (x.e.kind === 'alvymsg' ? <div className="logmsg"><ChatBubble from="agent" author={`Alvy (AI) · ${x.e.label}`} time={x.e.time}>{x.e.text}</ChatBubble></div> : <LogLine e={x.e} />)
-              : x.k === 'sent' ? <div className="sent"><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : undefined} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}><Mentions text={x.m.text} /></ChatBubble></div>
+            {chat.map((x, i) => <div key={i} className="cx1">{x.k === 'log' ? (x.e.kind === 'alvymsg' ? <div className="logmsg" data-aq={x.e.who + '|' + x.e.text}><ChatBubble from="agent" author={`Alvy (AI) · ${x.e.label}`} time={x.e.time}>{x.e.text}</ChatBubble></div> : <LogLine e={x.e} />)
+              : x.k === 'sent' ? <div className={'sent' + (x.m.quote && x.m.quote.id ? ' qjump' : '')} onClick={e => jumpQuote(e, x.m.quote)}><ChatBubble from="sent" time="now" status="delivered" statusLabel={x.m.to === ALL ? 'Sent to all candidates' : undefined} reply={x.m.quote ? { author: x.m.quote.author, text: x.m.quote.text } : undefined}><Mentions text={x.m.text} /></ChatBubble></div>
               : <ItemBlock it={x.it} now={now} />}</div>)}
             {who && chat.length === 0 && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>No activity yet</span></div>}
           </div><NewPill n={nChat} go={goChat} noun="message" /></div>
@@ -1403,7 +1429,7 @@ function StreamPane({ items }) {
       <ChatInput placeholder="Broadcast to all candidates" label="Broadcast to all candidates" formatting="lists" onAttach={() => {}} onSend={({ text }) => ui.send(ALL, text, null)} /></>}
     {(who || (G && !BC)) && <Mentionable enabled={!who}><ChatInput placeholder={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates · @ to message one'} label={ui.replyTo ? `Reply to ${ui.replyTo.author}` : who ? `Message ${who}` : 'Message all candidates · @ to message one'} formatting="lists" onAttach={() => {}}
       reply={ui.replyTo ? { from: 'received', author: ui.replyTo.author, time: ui.replyTo.time, text: ui.replyTo.text } : undefined} onReplyDismiss={() => ui.reply(null)}
-      onSend={({ text }) => { ui.send(ui.replyTo?.to || who || ALL, text, ui.replyTo ? { author: ui.replyTo.author, text: ui.replyTo.text } : null); ui.reply(null); }} /></Mentionable>}
+      onSend={({ text }) => { ui.send(ui.replyTo?.to || who || ALL, text, ui.replyTo ? { author: ui.replyTo.author, text: ui.replyTo.text, id: ui.replyTo.id } : null); ui.reply(null); }} /></Mentionable>}
     {TM && tRoot && !who && <div className="tov" role="dialog" aria-modal="true" aria-label={`Thread with ${tRoot.who}`}>
       <div className="tov-bg" onClick={() => setOpenT(null)} />
       <div className="tov-panel">
@@ -1451,7 +1477,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V4 · build i</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V4 · build t</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
