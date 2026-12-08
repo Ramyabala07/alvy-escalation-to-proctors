@@ -50,6 +50,9 @@
   .fv-tools .tm.rev span { color: #fca5a5; }
   .fv-tools .ttip { color: #d4d4d8; }
   .fv-dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+  .fv-dock .ts-icon-button svg { width: 20px; height: 20px; }   /* Figma uses 20px glyphs in the dock */
+  .dsplit { display: inline-flex; align-items: center; } .dcaret { all: unset; box-sizing: border-box; width: 14px; height: 36px; display: grid; place-items: center; color: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+  .dcaret:hover { background: var(--bg-elevated); } .dcaret:focus-visible { box-shadow: var(--focus-ring-gray); } .dcaret svg { width: 6px; height: 4px; }
   .fv-left { flex: none; display: flex; }
   [aria-label="Candidate tools"] .ts-icon-button svg { width: 20px; height: 20px; }   /* Figma Vertical Strip 8070:21348 uses 20px icons */
   .ofl { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
@@ -322,7 +325,8 @@
   .r .tx .l { display: flex; align-items: center; gap: 6px; }
   .cnav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; } .cnav.l { left: 8px; } .cnav.r { right: 8px; }   /* step to the previous or next event */
   .ccap { position: absolute; left: 8px; top: 8px; z-index: 2; padding: 2px 8px; border-radius: var(--radius-sm); background: rgba(9, 9, 11, .72); color: #fff; pointer-events: none; }   /* which event this evidence is */
-  .crow2 .rt { display: flex; align-items: center; gap: 6px; }
+  .crow2 .rt { display: flex; align-items: center; gap: 6px; min-width: 0; } .crow2 .rt .tt, .crow2 .pv1, .asub .one { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow2 .pv1 { color: var(--text-secondary); } .asub .rsn.one { color: var(--text-secondary); }   /* needs-action rows and cards: title, then the candidate ID, then the reason, each on one line and cut with an ellipsis */
 
   .r.decided .tx .l { color: var(--text-subtle); }
   .rbtn { all: unset; display: contents; cursor: pointer; }
@@ -564,15 +568,15 @@ const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 
 /* ---------- small pieces ---------- */
 const Tip = ({ label, children }) => <Tooltip content={label}>{children}</Tooltip>;
 const AlvyMark = () => <span className="alvy-mark" aria-hidden="true"><Icon name="sparkle-solid" size={10} /></span>;
-const SLA = 120;   // Planned only: seconds a proctor has to respond to a request (an SLA does not exist today)
+const SLA = 120;   // With SLA only: seconds a proctor has to respond to a request. No SLA is defined yet; 2 min is a placeholder
 const Urg = ({ u, t }) => {
-  const ic = useContext(ItemCtx); const plan = useContext(Ctx).plan; if (!u) return null;
-  const sla = plan === 'planned' && u.sla ? u.sla : null; const left = sla ? Math.max(0, sla - u.s) : null;
-  if (sla && left > 0) return t ? <span className="p3 ctime">{t}</span> : null;   // the progress line already shows the time left
+  const ic = useContext(ItemCtx); const slaOn = useContext(Ctx).sla === 'on'; if (!u) return null;
+  const sla = slaOn && u.sla ? u.sla : null; const left = sla ? Math.max(0, sla - u.s) : null;
+  const ms = x => mmss(Math.floor(x));   // live: requests tick every second, with an SLA down to zero, without one up from the request
   const hot = sla ? left < 30 : u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300);
   const label = sla ? (left > 0 ? 'Time left to respond' : 'Overdue') : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
   const mins = s => s < 60 ? '<1 min' : `${Math.floor(s / 60)} min`;
-  const text = sla ? (left > 0 ? mmss(left) : 'Overdue') : u.mode === 'left' ? `Closes in ${mins(u.s)}` : `Waiting ${mins(u.s)}`;   // says what it counts
+  const text = sla ? (left > 0 ? `${ms(left)} left` : `Overdue ${ms(u.s - sla)}`) : u.mode === 'left' ? `Closes in ${mins(u.s)}` : `Waiting ${ms(u.s)}`;   // says what it counts
   return (<Tip label={label}><span className="urg p3" tabIndex={0} data-hot={hot}><Icon name="clock" size={12} />{text}</span></Tip>);
 };
 const PlayIcon = () => <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>;
@@ -621,8 +625,8 @@ function CardA({ s, onCollapse, startOpen }) {
       ? <Tip label="Collapse"><button className="ah ahb" onClick={onCollapse}><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</button></Tip>
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</div>}
     <div className="asub">{s.icon ? <span className="ticon lg"><Icon name={s.icon} size={s.icon === 'pause' ? 14 : 20} /></span> : <AvOpen who={s.who} size="sm" />}
-      <div className="t"><div className="ttl"><h3 className="l1 ask">{s.ask}</h3>{s.reason && <span className="p3 rsn">{s.reason}</span>}</div>
-        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}{s.rowNote && s.rowReason && <span>· {s.rowReason}</span>}</div>{s.rowNote && <div className="meta p3">{s.rowNote}</div>}</div></div>
+      <div className="t"><h3 className="l1 ask one" title={s.ask}>{s.ask}</h3>
+        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}{s.rowNote && s.rowReason && <span>· {s.rowReason}</span>}</div>{s.reason && <span className="p3 rsn one" title={s.reason}>{s.reason}</span>}{s.rowNote && <div className="meta p3">{s.rowNote}</div>}</div></div>
     {s.quote && <p className="p2 qtext">{`“${s.quote.text}”`}</p>}
     {s.progress != null && !done && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
@@ -672,7 +676,9 @@ function CardRow({ s, onOpen }) {
   const esc = !!s.req && !s.done;   // only what a candidate asked for carries the red edge
   return (<button className={'crow2' + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
     {s.icon ? <span className="ticon"><Icon name={s.icon} size={s.icon === 'pause' ? 12 : 16} /></span> : <Avatar size="xs" src={av(s.who)} name={s.who} />}
-    <span className="cx"><span className="l2 rt">{s.ask}</span><span className="p3 pv">{s.who}{(s.rowReason || s.reason) && ' · ' + (s.rowReason || s.reason)}</span>{s.rowNote && <span className="p3 pv">{s.rowNote}</span>}</span>
+    <span className="cx">{s.done
+      ? <><span className="l2 rt"><span className="tt">{s.ask}</span></span><span className="p3 pv">{s.who}{(s.rowReason || s.reason) && ' · ' + (s.rowReason || s.reason)}</span></>
+      : <><span className="l2 rt" title={s.ask}><span className="tt">{s.ask}</span></span><span className="p3 pv1">{s.who}</span>{(s.rowReason || s.reason || s.rowNote) && <span className="p3 pv1" title={[s.rowReason || s.reason, s.rowNote].filter(Boolean).join(' · ')}>{[s.rowReason || s.reason, s.rowNote].filter(Boolean).join(' · ')}</span>}</>}</span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</span>
     {s.progress != null && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
   </button>);
@@ -743,10 +749,10 @@ const DETAIL_URL = 'https://www.figma.com/design/e5HcOvybV07f8qIoZLgzU1/V8-%7C-M
 const ACTIONS = { suspension: [{ value: 'suspend', label: 'Suspend exam' }, { value: 'decline', label: 'Decline' }] };   /* candidate request cards take Approve / Decline; a suspension request says what it does */
 /* Planned: skipping an onboarding check needs the proctor's approval. */
 function Skip({ id, age }) {
-  const plan = useContext(Ctx).plan; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
+  const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, 'C15820', 'open', st === 'open');
   return <View s={{ who: 'C15820', time: '11:16 AM', req: true, icon: 'user-tag', quote: { author: 'C15820', text: 'My room is too small for a 360° scan. Can I skip it?' }, ask: 'Skip room scan', reason: 'Onboarding check',
-    urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: plan === 'planned' && st === 'open' ? 1 - age / SLA : null,
+    urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: slaOn && st === 'open' ? 1 - age / SLA : null,
     choices: [{ value: 'yes', label: 'Approve' }, { value: 'no', label: 'Decline' }], onChoose: x => { setSt(x); setDt(now); },
     done: st === 'yes' ? { text: 'Skip approved by you', effect: 'C15820 continues without the room scan.', tone: 'ok', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined by you', effect: 'C15820 is asked to do the room scan.', undo: () => setSt('open') } : null }} />;
 }
@@ -774,7 +780,7 @@ function Suspension({ k, id, age }) {
   const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, ord: ORD[i], time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
   const cur = sel ?? d.times.length - 1;
   return <View s={{
-    who: d.who, time: d.time, icon: d.icon, ask: 'Suspension request', rowReason: d.head, rowNote: 'SOP limit reached',   /* a detection has no SLA, so no waiting timer */
+    who: d.who, time: d.time, icon: d.icon, ask: 'Suspension request', rowReason: d.head, rowNote: 'SOP limit reached',   /* no timer: only candidate requests carry one */
     story: `${d.head}. ${d.sum}. ${d.story}`, link: { label: 'Open detailed view', who: d.who },   // the evidence lives in the detailed view
     tess: (SELF) => <>
       <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={d.head}
@@ -960,20 +966,20 @@ function Onboard({ c, id, age }) {
   const [st, setSt] = useS(id + '.st', 'open'); const [fixed] = useS(id + '.fixed', false); const [pick] = useS(id + '.pick', []); const [appr, setAppr] = useS(id + '.appr', []);
   usePending(id, c.who, 'open', !byAlvy && !['ok', 'rej'].includes(st));
   const fail = c.fail && !fixed ? c.fail : null;
-  const result = fail ? `${LBL[fail.id]} check failed · ${fail.v}` : fixed ? `${pick.map(k => LBL[k]).join(', ')} redone · passes` : 'ID, face and room clear';
+  const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in View checks */
   const link = { label: 'View checks', who: c.who, view: 'onb' };
   const redoNames = pick.map(k => REDO_LBL[k]).join(' and ');
   const undo = () => { setSt('open'); setAppr([]); };
-  const decided = st === 'ok' ? { text: byAlvy ? 'Approved by you · Alvy overridden' : fail ? 'Approved by you · mismatch accepted' : 'Approved by you', effect: `${c.who} continues to the exam.`, tone: 'ok', undo }
+  const decided = st === 'ok' ? { text: 'Approved by you', tone: 'ok', undo }
     : st === 'rej' ? { text: 'Rejected by you', effect: `${c.who} can't start the exam.`, tone: 'bad', undo }
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
   if (byAlvy) return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: true,
     ask: 'Check-in', reason: result, rowReason: result,
-    done: decided || (fail ? { text: 'Alvy asked for a redo', effect: `${result}. Alvy is waiting for ${c.who} to redo it.`, auto: true } : { text: 'Approved by Alvy', effect: `${result}. ${c.who} continued to the exam.`, auto: true, tone: 'ok' }) }} />;
+    done: decided || (fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' }) }} />;   /* the footer says only what Alvy did; the result is already the card's second line */
   const part = appr.length ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved, ${APPR.filter(a => !appr.includes(a[0])).map(a => a[1]).join(', ')} still to review` : null;
   return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: !fail,
     ask: decided ? 'Check-in' : 'Check-in waiting for you', reason: part || result, rowReason: part || result,
-    story: 'Review the captures and decide in Onboarding Checks.', choices: [], done: st === 'sent' ? null : decided,
+    choices: [], done: st === 'sent' ? null : decided,
     ...(st === 'sent' ? { ask: 'Redo sent', reason: `Waiting for ${c.who} to redo the ${redoNames} check`, rowReason: `Waiting for ${c.who} to redo the ${redoNames} check`, story: undefined } : {}) }} />;
 }
 
@@ -986,11 +992,11 @@ const REQ = {
     kv: [['Approved accommodations', 'None'], ['Asking for', '15 min'], ['Time left', '22 min']], yes: 'Add 15 min', fx: '15 minutes added. C15830 now has 37 minutes left.' },
 };
 function Request({ k, id, age }) {
-  const plan = useContext(Ctx).plan; const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
+  const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, d.who, 'open', st === 'open');
   return <View s={{
     who: d.who, time: d.time, req: true, icon: ({ break: 'pause', pause: 'wifi-poor', accommodation: 'clock-three' })[k], quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason,
-    urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: plan === 'planned' && st === 'open' ? 1 - age / SLA : null, summary: d.summary,
+    urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: slaOn && st === 'open' ? 1 - age / SLA : null, summary: d.summary,
     details: () => d.kv.map(([a, b]) => <div key={a} className="kv"><span className="p3 k">{a}</span><span className="l2 val">{b}</span></div>),
     tess: (SELF) => <TPoll s={SELF} chosen={st === 'open' ? null : st} reply={{ author: d.who, text: d.text }}>
       <span className="tc-q"><strong>{d.ask}</strong>{` · ${d.reason}`}</span><span className="tc-q">{d.kv.map(([a, b]) => `${a}: ${b}`).join(' · ')}</span></TPoll>,
@@ -1590,13 +1596,14 @@ const END = 450;
 const UC_SHORT = { onboarding: 'Check-ins', incident: 'Incidents', suspension: 'Suspensions', break: 'Breaks', pause: 'Pauses', accommodation: 'Accommodations', notsent: 'Failed sends', handled: 'Handled by Alvy', chat: 'Messages' };
 const ExpandGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" /></svg>;
 const PlayGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z" /></svg>;
-function ProtoControls({ chatSwitch, setChatSwitch, plan, setPlan, onb, setOnb, theme, setTheme, onClose }) {
+function ProtoControls({ chatSwitch, setChatSwitch, sla, setSla, onb, setOnb, theme, setTheme, onClose }) {
   return (<section className="ctl" aria-label="Prototype controls">
     <header className="ctl-head"><h2 className="h5">Prototype controls</h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec"><div className="ctl-field"><span className="l2">Chat switch</span>
       <Tabs variant="primary" value={chatSwitch} onValueChange={setChatSwitch}><TabList aria-label="How to switch between the global chat and candidate chats"><Tab value="icons">Icons</Tab><Tab value="tabs">Two tabs</Tab></TabList></Tabs></div>
-      <div className="ctl-field"><span className="l2">Product state</span>
-      <Tabs variant="primary" value={plan} onValueChange={setPlan}><TabList aria-label="What exists today or what is planned"><Tab value="today">Today</Tab><Tab value="planned">Planned</Tab></TabList></Tabs></div>
+      <div className="ctl-field"><span className="l2">Response time</span>
+      <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Whether requests have a response SLA"><Tab value="off">Without SLA</Tab><Tab value="on">With SLA</Tab></TabList></Tabs>
+      <span className="p3 muted">No SLA is defined yet. With SLA uses 2 minutes as a placeholder.</span></div>
       <div className="ctl-field"><span className="l2">Onboarding checks</span>
       <Tabs variant="primary" value={onb} onValueChange={setOnb}><TabList aria-label="Who handles onboarding checks"><Tab value="alvy">Alvy handles</Tab><Tab value="proctor">Proctor approves</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Theme</span>
@@ -1607,7 +1614,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build au</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build av</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1648,7 +1655,7 @@ function OnbPane({ who }) {
   const P = PROFILE[who] || PROFILE.C15812; const idBad = c.fail?.id === 'id' && !fixed, faceBad = c.fail?.id === 'face' && !fixed, envBad = c.fail?.id === 'env' && !fixed;
   const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
   const step = o.done
-    ? <div className="ostep"><i className="ok" /><span className="l1">Onboarding Complete · {c.time}</span><span className="p3 by">By {st === 'ok' ? <>you</> : <>Alvy</>}{st === 'ok' && failed ? ' · mismatch accepted' : st === 'ok' && byAlvy ? ' · Alvy overridden' : ''}</span></div>
+    ? <div className="ostep"><i className="ok" /><span className="l1">Onboarding Complete · {c.time}</span><span className="p3 by">By {st === 'ok' ? <>you</> : <>Alvy</>}</span></div>
     : st === 'rej' ? <div className="ostep"><i className="bad" /><span className="l1">Onboarding · {c.time}</span><span className="p3">Rejected by you</span></div>
     : st === 'sent' ? <div className="ostep"><i className="wait" /><span className="l1">Onboarding · {c.time}</span><span className="p3">Redo sent · Waiting for the candidate</span></div>
     : byAlvy ? <div className="ostep"><i className="bad" /><span className="l1">Onboarding · {c.time}</span><span className="p3">Alvy asked for a redo</span></div>
@@ -1756,6 +1763,9 @@ const SysPane = () => <div className="sys">{SYS.map(([h, rows]) => <section key=
 /* Icons as the Figma Vertical Strip (8070:21348) has them, at 20px. address-book and computer are not in the Tessera bundle, so their paths come from the Figma export. */
 const AddressBookGlyph = () => <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3.75 0C2.37109 0 1.25 1.12109 1.25 2.5V17.5C1.25 18.8789 2.37109 20 3.75 20H15C16.3789 20 17.5 18.8789 17.5 17.5V2.5C17.5 1.12109 16.3789 0 15 0H3.75ZM8.125 11.25H10.625C12.3516 11.25 13.75 12.6484 13.75 14.375C13.75 14.7188 13.4688 15 13.125 15H5.625C5.28125 15 5 14.7188 5 14.375C5 12.6484 6.39844 11.25 8.125 11.25ZM7.1875 7.5C7.1875 6.91984 7.41797 6.36344 7.8282 5.9532C8.23844 5.54297 8.79484 5.3125 9.375 5.3125C9.95516 5.3125 10.5116 5.54297 10.9218 5.9532C11.332 6.36344 11.5625 6.91984 11.5625 7.5C11.5625 8.08016 11.332 8.63656 10.9218 9.0468C10.5116 9.45703 9.95516 9.6875 9.375 9.6875C8.79484 9.6875 8.23844 9.45703 7.8282 9.0468C7.41797 8.63656 7.1875 8.08016 7.1875 7.5ZM20 3.125C20 2.78125 19.7188 2.5 19.375 2.5C19.0312 2.5 18.75 2.78125 18.75 3.125V5.625C18.75 5.96875 19.0312 6.25 19.375 6.25C19.7188 6.25 20 5.96875 20 5.625V3.125ZM20 8.125C20 7.78125 19.7188 7.5 19.375 7.5C19.0312 7.5 18.75 7.78125 18.75 8.125V10.625C18.75 10.9688 19.0312 11.25 19.375 11.25C19.7188 11.25 20 10.9688 20 10.625V8.125ZM19.375 12.5C19.0312 12.5 18.75 12.7812 18.75 13.125V15.625C18.75 15.9688 19.0312 16.25 19.375 16.25C19.7188 16.25 20 15.9688 20 15.625V13.125C20 12.7812 19.7188 12.5 19.375 12.5Z" /></svg>;
 const ComputerGlyph = () => <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M12.1111 2C11.8299 2.50357 11.6667 3.08929 11.6667 3.71429V4.28571H2.22222V12.2857H11.6667V14.5714H2.22222C0.996528 14.5714 0 13.5464 0 12.2857V4.28571C0 3.025 0.996528 2 2.22222 2H12.1111ZM11.6667 16.2857C11.6667 16.9107 11.8299 17.4964 12.1111 18H4.16667C3.70486 18 3.33333 17.6179 3.33333 17.1429C3.33333 16.6679 3.70486 16.2857 4.16667 16.2857H11.6667ZM15 2H18.3333C19.2535 2 20 2.76786 20 3.71429V16.2857C20 17.2321 19.2535 18 18.3333 18H15C14.0799 18 13.3333 17.2321 13.3333 16.2857V3.71429C13.3333 2.76786 14.0799 2 15 2ZM15.8333 4.28571C15.3715 4.28571 15 4.66786 15 5.14286C15 5.61786 15.3715 6 15.8333 6H17.5C17.9618 6 18.3333 5.61786 18.3333 5.14286C18.3333 4.66786 17.9618 4.28571 17.5 4.28571H15.8333ZM15.8333 7.71429C15.3715 7.71429 15 8.09643 15 8.57143C15 9.04643 15.3715 9.42857 15.8333 9.42857H17.5C17.9618 9.42857 18.3333 9.04643 18.3333 8.57143C18.3333 8.09643 17.9618 7.71429 17.5 7.71429H15.8333ZM17.7778 12.8571C17.7778 12.554 17.6607 12.2633 17.4523 12.049C17.244 11.8347 16.9614 11.7143 16.6667 11.7143C16.372 11.7143 16.0894 11.8347 15.881 12.049C15.6726 12.2633 15.5556 12.554 15.5556 12.8571C15.5556 13.1602 15.6726 13.4509 15.881 13.6653C16.0894 13.8796 16.372 14 16.6667 14C16.9614 14 17.244 13.8796 17.4523 13.6653C17.6607 13.4509 17.7778 13.1602 17.7778 12.8571Z" /></svg>;
+const PhoneVolumeGlyph = () => <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10.9375 0.000880733C15.9414 0.000880733 20 4.0593 20 9.06298C20 9.58249 19.582 10.0004 19.0625 10.0004C18.543 10.0004 18.125 9.58249 18.125 9.06298C18.125 5.09441 14.9062 1.8758 10.9375 1.8758C10.418 1.8758 10 1.45785 10 0.93834C10 0.418831 10.418 0.000880733 10.9375 0.000880733ZM11.25 7.50055C11.5815 7.50055 11.8995 7.63224 12.1339 7.86665C12.3683 8.10106 12.5 8.41899 12.5 8.7505C12.5 9.082 12.3683 9.39993 12.1339 9.63434C11.8995 9.86875 11.5815 10.0004 11.25 10.0004C10.9185 10.0004 10.6005 9.86875 10.3661 9.63434C10.1317 9.39993 10 9.082 10 8.7505C10 8.41899 10.1317 8.10106 10.3661 7.86665C10.6005 7.63224 10.9185 7.50055 11.25 7.50055ZM10 4.68817C10 4.16867 10.418 3.75072 10.9375 3.75072C13.8711 3.75072 16.25 6.12952 16.25 9.06298C16.25 9.58249 15.832 10.0004 15.3125 10.0004C14.793 10.0004 14.375 9.58249 14.375 9.06298C14.375 7.16463 12.8359 5.62563 10.9375 5.62563C10.418 5.62563 10 5.20768 10 4.68817ZM4.58984 0.0555658C5.34766 -0.151456 6.14062 0.235245 6.44141 0.961776L8.00391 4.71161C8.26953 5.3483 8.08594 6.08655 7.55078 6.52013L5.625 8.09818C6.92578 10.8481 9.15234 13.0745 11.9023 14.3752L13.4766 12.4496C13.9141 11.9144 14.6484 11.7308 15.2852 11.9964L19.0352 13.5589C19.7617 13.8596 20.1484 14.6526 19.9414 15.4104L19.0039 18.8477C18.8203 19.5274 18.2031 20 17.5 20C7.83594 20 0 12.1644 0 2.50077C0 1.79768 0.472656 1.18052 1.15234 0.993025L4.58984 0.0555658Z" /></svg>;
+const FilePlusGlyph = () => <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2.35294 0C1.05515 0 0 1.05515 0 2.35294V16.4706C0 17.7684 1.05515 18.8235 2.35294 18.8235H8.97059C8.13603 17.6654 7.64706 16.2426 7.64706 14.7059C7.64706 11.0074 10.4926 7.97059 14.1176 7.67279V6.27206C14.1176 5.64706 13.8713 5.04779 13.4301 4.60662L9.51103 0.6875C9.06985 0.246324 8.47427 0 7.84927 0H2.35294ZM11.9669 6.47059H8.52941C8.04044 6.47059 7.64706 6.07721 7.64706 5.58824V2.15074L11.9669 6.47059ZM14.7059 20C16.11 20 17.4565 19.4422 18.4494 18.4494C19.4422 17.4565 20 16.11 20 14.7059C20 13.3018 19.4422 11.9552 18.4494 10.9624C17.4565 9.96954 16.11 9.41177 14.7059 9.41177C13.3018 9.41177 11.9552 9.96954 10.9624 10.9624C9.96954 11.9552 9.41177 13.3018 9.41177 14.7059C9.41177 16.11 9.96954 17.4565 10.9624 18.4494C11.9552 19.4422 13.3018 20 14.7059 20ZM15.2941 12.3529V14.1176H17.0588C17.3824 14.1176 17.6471 14.3824 17.6471 14.7059C17.6471 15.0294 17.3824 15.2941 17.0588 15.2941H15.2941V17.0588C15.2941 17.3824 15.0294 17.6471 14.7059 17.6471C14.3824 17.6471 14.1176 17.3824 14.1176 17.0588V15.2941H12.3529C12.0294 15.2941 11.7647 15.0294 11.7647 14.7059C11.7647 14.3824 12.0294 14.1176 12.3529 14.1176H14.1176V12.3529C14.1176 12.0294 14.3824 11.7647 14.7059 11.7647C15.0294 11.7647 15.2941 12.0294 15.2941 12.3529Z" /></svg>;
+const CaretGlyph = () => <svg width="6" height="4" viewBox="0 0 6 4" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" clipRule="evenodd" d="M0.175736 0.195262C0.410051 -0.0650874 0.78995 -0.0650874 1.02426 0.195262L3 2.39052L4.97574 0.195262C5.21005 -0.0650874 5.58995 -0.0650874 5.82426 0.195262C6.05858 0.455612 6.05858 0.877722 5.82426 1.13807L3.42426 3.80474C3.18995 4.06509 2.81005 4.06509 2.57574 3.80474L0.175736 1.13807C-0.0585787 0.877722 -0.0585787 0.455612 0.175736 0.195262Z" /></svg>;
 const I20 = n => <Icon name={n} size={20} />;
 const PANES = [['queue', I20('box-check'), 'Onboard', 'Onboard'], ['sop', I20('file-lines'), 'SOP', 'SOP'], ['det', <AddressBookGlyph />, 'Details', 'Details'], ['onb', I20('circle-check'), 'Onboarding checks', 'Onboarding Checks'],
   ['sys', <ComputerGlyph />, 'System overview', 'System Overview'], ['act', I20('list'), 'Activity', 'Activity']];
@@ -1768,8 +1778,9 @@ function FocusView({ who, left, setLeft }) {
   const [rev, setRev] = useState(null);   // the minute under review; null is live
   // check-in decisions, made here rather than on the chat card: Approve (partial, with a comment), Redo, Reject
   const oi = ONB.findIndex(x => x.who === who), oc = ONB[oi], os = oc ? onbState(ctx, oc, oi) : null;
-  const onbDock = left === 'onb' && !!os && oc.appear <= now; const [dlg, setDlg] = useState(null);
-  const open_ = os && !['ok', 'rej', 'sent'].includes(os.st);
+  const [dlg, setDlg] = useState(null);
+  const open_ = os && oc.appear <= now && !['ok', 'rej', 'sent'].includes(os.st);
+  const why = !os || oc.appear > now ? 'no check-in to decide' : !open_ ? os.status.toLowerCase() : 'Alvy approved it';
   const can = { approve: !!open_ && (!os.byAlvy || os.failed), redo: !!open_, reject: !!open_ };
   const [playing, setPlaying] = useState(true);
   const pos = m => Math.min(100, Math.max(0, (m - start) / span * 100));
@@ -1815,16 +1826,15 @@ function FocusView({ who, left, setLeft }) {
           <Button variant="secondary-gray" leadingIcon={<Icon name="sync" />} disabled={rev == null} onClick={() => setRev(null)}>Sync Timeline</Button>
         </div>
       </div>
-      <div className="fv-dock"><RtDock aria-label="Proctor actions">
-        {onbDock ? <>
-          <Tip label={can.approve ? 'Approve' : `Approve · ${os.status.toLowerCase()}`}><IconButton icon="circle-check" aria-label="Approve check-in" disabled={!can.approve} onClick={() => setDlg('approve')} /></Tip>
-          <Tip label={can.redo ? 'Ask for a redo' : `Ask for a redo · ${os.status.toLowerCase()}`}><IconButton icon="retry-solid" aria-label="Ask for a redo" disabled={!can.redo} onClick={() => setDlg('redo')} /></Tip>
-          <Tip label={can.reject ? 'Reject' : `Reject · ${os.status.toLowerCase()}`}><IconButton icon="circle-xmark" aria-label="Reject check-in" disabled={!can.reject} onClick={() => setDlg('reject')} /></Tip></>
-        : <><Tip label="Acknowledge"><IconButton icon="circle-check" aria-label="Acknowledge" /></Tip>
-          <Tip label="Add incident"><IconButton icon="exclamation" aria-label="Add incident" /></Tip></>}
-        <Tip label="Audio call"><IconButton icon="phone" aria-label="Start an audio call" /></Tip>
-        <Tip label="Add note"><IconButton icon="note" aria-label="Add note" /></Tip>
-        <Tip label="More"><IconButton icon="ellipsis-horizontal" aria-label="More actions" aria-haspopup="menu" /></Tip>
+      <div className="fv-dock"><RtDock aria-label="Proctor actions">{/* Figma 8106:102279: Approve, Redo, Reject, Audio call, Add note (with a menu), More. The same six for every candidate. */}
+        <Tip label={can.approve ? 'Approve check-in' : `Approve · ${why}`}><IconButton icon="circle-check" aria-label="Approve check-in" disabled={!can.approve} onClick={() => setDlg('approve')} /></Tip>
+        <Tip label={can.redo ? 'Ask for a redo' : `Redo · ${why}`}><IconButton icon="arrow-rotate-right" aria-label="Ask for a redo" disabled={!can.redo} onClick={() => setDlg('redo')} /></Tip>
+        <Tip label={can.reject ? 'Reject check-in' : `Reject · ${why}`}><IconButton icon="circle-xmark" aria-label="Reject check-in" disabled={!can.reject} onClick={() => setDlg('reject')} /></Tip>
+        <Tip label="Audio call"><IconButton icon={<PhoneVolumeGlyph />} aria-label="Start an audio call" /></Tip>
+        <span className="dsplit"><Tip label="Add note"><IconButton icon={<FilePlusGlyph />} aria-label="Add note" /></Tip>
+          <Menu placement="top-start" trigger={<button className="dcaret" aria-label="More ways to add"><CaretGlyph /></button>}>
+            <MenuItem onSelect={() => {}}>Add note</MenuItem><MenuItem onSelect={() => {}}>Add incident</MenuItem></Menu></span>
+        <Tip label="More"><IconButton icon="ellipsis" aria-label="More actions" aria-haspopup="menu" /></Tip>
       </RtDock></div>
     </div>
   </div>);
@@ -1835,6 +1845,7 @@ function FloatFab({ onOpen, inset }) {
 }
 function App() {
   const [chatSwitch, setChatSwitch] = useState(() => new URLSearchParams(location.search).get('switch') === 'tabs' ? 'tabs' : 'icons');   // icons = the existing header icon; tabs = option A, two labelled tabs
+  const [sla, setSla] = useState(() => new URLSearchParams(location.search).get('sla') === 'on' ? 'on' : 'off');   // With / without a response SLA on requests
   const [plan, setPlanState] = useState(() => new URLSearchParams(location.search).get('plan') === 'planned' ? 'planned' : 'today');   // Today = what exists; Planned = scenarios under discussion
   const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState(() => new URLSearchParams(location.search).get('template') === 'proctor' ? 'proctor' : 'alvy');   // and on Human on escalation   // the in-prototype controls are gone: ?template=alvy shows Human on escalation
   const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
@@ -1863,7 +1874,7 @@ function App() {
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => new URLSearchParams(location.search).get('theme') || document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return (<Ctx.Provider value={{ openFocus, focus, plan, now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
+  return (<Ctx.Provider value={{ openFocus, focus, plan, sla, now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
     <main className="app">
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title={focus ? `Detailed view for ${focus}${PROFILE[focus] ? ` · ${PROFILE[focus].name}` : ''}` : 'Python Developer assessment · Live proctoring'}
         actions={focus ? <Button variant="tertiary-gray" leadingIcon={<Icon name="grid" />} onClick={() => setFocus(null)}>All candidates</Button> : <Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
@@ -1886,7 +1897,7 @@ function App() {
         </> : <RtVerticalStripItem badge={openEsc + unreadMsgs > 0 ? <Badge type="dot" color="red" /> : undefined}>
           <Tip label={chatOpen ? 'Minimise chat' : 'Open chat'}><IconButton icon="message" aria-label={`Chat. ${openEsc} escalations, ${unreadMsgs} unread messages`} pressed={chatOpen} onClick={() => setChatOpen(o => !o)} /></Tip></RtVerticalStripItem>} />
       </div>
-      {ctlOpen ? <ProtoControls chatSwitch={chatSwitch} setChatSwitch={setChatSwitch} plan={plan} setPlan={p => { setPlanState(p); reset(0); }} onb={onb} setOnb={setOnb} theme={theme} setTheme={setTheme} onClose={() => setCtlOpen(false)} />
+      {ctlOpen ? <ProtoControls chatSwitch={chatSwitch} setChatSwitch={setChatSwitch} sla={sla} setSla={setSla} onb={onb} setOnb={setOnb} theme={theme} setTheme={setTheme} onClose={() => setCtlOpen(false)} />
         : <FloatFab onOpen={() => setCtlOpen(true)} inset={focus ? (left ? 52 + 300 + 12 : 52 + 12) : 16} />}
       <Toaster placement="top-center" />
     </main>
