@@ -212,7 +212,7 @@
   .qtext { margin: 0; padding: 0 12px 10px; color: var(--text-primary); }   /* the candidate's words, in quotes, nothing around them */
   .swtabs { background: var(--bg-surface); border-top: 1px solid var(--border-subtle); padding: 8px 12px; flex: none; } .swtabs [role="tablist"] { display: flex; width: 100%; } .swtabs [role="tab"] { flex: 1; justify-content: center; }
   .crow2 { position: relative; overflow: hidden; flex-wrap: wrap; row-gap: 8px; }
-  .prog { display: block; flex: 0 0 100%; height: 3px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; } .acard .prog { flex: none; margin: 0 12px 10px; } .prog > span { display: block; height: 100%; background: var(--interactive-primary); transition: width 1s linear; }   /* time left, draining: under the text, in the same place collapsed and expanded */
+  .prog { display: block; flex: 0 0 100%; height: 3px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; } .acard .prog { flex: none; margin: 0 12px 6px; } .slanote { margin: 0 12px 10px; color: var(--text-subtle); } .slanote.over { color: var(--error-strong); } .prog > span { display: block; height: 100%; background: var(--interactive-primary); transition: width 1s linear; }   /* time left, draining: under the text, in the same place collapsed and expanded */
   .crow2.auto { border-left: 3px solid var(--interactive-primary); } .acard.auto::before { inset: 0 auto 0 0; width: 3px; height: auto; background: var(--interactive-primary); z-index: 3; pointer-events: none; }   /* Alvy acts on its own unless you override: blue, not red */
   .ticon { width: 28px; height: 28px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; } .ticon.lg { width: 36px; height: 36px; }   /* what kind of request this is */
   .crow2.dim, .acard.dim { opacity: .6; transition: opacity var(--duration-fast) var(--ease-out); } .crow2.dim:hover, .crow2.dim:focus-visible, .acard.dim:hover, .acard.dim:focus-within { opacity: 1; }   /* handled or acted on: dimmed until you look at it */
@@ -413,8 +413,8 @@
   @media (prefers-reduced-motion: reduce) { .npill { animation: none; } }
   .incbar { justify-content: flex-start; } .incst { color: var(--text-secondary); }
   .centreph { flex: 1; height: 100%; border: 2px dashed var(--border-primary); border-radius: var(--radius-xl); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text-secondary); }
-  .qf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); flex: none; }   /* header | divider | tabs | divider | cards */
-  .qf [role="tablist"] { border-bottom: 0; box-shadow: none; }
+  .qf { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 10px 8px 10px 12px; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); flex: none; }   /* header | divider | tabs | divider | cards */
+  .qf [role="tablist"] { border-bottom: 0; box-shadow: none; } .qf .grow { min-width: 0; }   /* one row at 312px, even with two-digit counts */
   .chatpane .ts-chat-header { border-top: 1px solid var(--border-subtle); }
   .view.split > :first-child { border-top: 1px solid var(--border-subtle); }   /* split has no chips row, so the search / list gets its own divider under the pane header */   /* the candidate row sits under its own divider, apart from the pane header */ .qf [role="tablist"] { width: 100%; }   /* text tabs sit right under the header */
   .qchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-primary); color: var(--text-primary); font: 500 12px/18px Roboto, sans-serif; cursor: pointer; }
@@ -574,7 +574,7 @@ const Urg = ({ u, t }) => {
   const sla = slaOn && u.sla ? u.sla : null; const left = sla ? Math.max(0, sla - u.s) : null;
   const ms = x => mmss(Math.floor(x));   // live: requests tick every second, with an SLA down to zero, without one up from the request
   const hot = sla ? left < 30 : u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300);
-  const label = sla ? (left > 0 ? 'Time left to respond' : 'Overdue') : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
+  const label = sla ? (left > 0 ? `Time left to respond (${sla / 60}-min SLA)` : `Past the ${sla / 60}-min SLA. The request stays open until you decide.`) : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
   const mins = s => s < 60 ? '<1 min' : `${Math.floor(s / 60)} min`;
   const text = sla ? (left > 0 ? `${ms(left)} left` : `Overdue ${ms(u.s - sla)}`) : u.mode === 'left' ? `Closes in ${mins(u.s)}` : `Waiting ${ms(u.s)}`;   // says what it counts
   return (<Tip label={label}><span className="urg p3" tabIndex={0} data-hot={hot}><Icon name="clock" size={12} />{text}</span></Tip>);
@@ -626,9 +626,12 @@ function CardA({ s, onCollapse, startOpen }) {
       : <div className="ah"><AlvyMark /><span className="l2" style={{ color: 'var(--text-primary)' }}>Alvy (AI)</span><span className="grow" />{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</div>}
     <div className="asub">{s.icon ? <span className="ticon lg"><Icon name={s.icon} size={s.icon === 'pause' ? 14 : 20} /></span> : <AvOpen who={s.who} size="sm" />}
       <div className="t"><h3 className="l1 ask one" title={s.ask}>{s.ask}</h3>
-        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}{s.rowNote && s.rowReason && <span>· {s.rowReason}</span>}</div>{s.reason && <span className="p3 rsn one" title={s.reason}>{s.reason}</span>}{s.rowNote && <div className="meta p3">{s.rowNote}</div>}</div></div>
+        <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}</div>{line3(s) && <span className="p3 rsn one" title={line3(s)}>{line3(s)}</span>}</div></div>
     {s.quote && <p className="p2 qtext">{`“${s.quote.text}”`}</p>}
     {s.progress != null && !done && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
+    {cx.sla === 'on' && s.urgency?.sla && !done && <p className={'p3 slanote' + (s.urgency.s >= s.urgency.sla ? ' over' : '')}>{s.urgency.s < s.urgency.sla
+      ? `Respond within ${s.urgency.sla / 60} min of the request. After that it's marked overdue and stays here until you decide.`
+      : `Overdue. This request stays here until you decide.`}</p>}{/* With SLA: why the countdown is there and what happens when it runs out (no-response rule: the request stays open) */}
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
     {s.link && (!done || open || s.onb) && <div className="dlink">{s.link.who ? <TextLink as="button" size="sm" onClick={() => cx.openFocus(s.link.who, s.link.view)} trailingIcon={<Icon name="chevron-right" />}>{s.link.label}</TextLink> : <TextLink size="sm" href={s.link.href} target="_blank" rel="noopener noreferrer" trailingIcon={<Icon name="chevron-right" />}>{s.link.label}</TextLink>}</div>}
     {(!done || open) && (s.body || <Evidence s={s} />)}
@@ -671,14 +674,14 @@ function BubbleB({ s, onCollapse, startOpen }) {
     </div>
   </div>);
 }
+/* Every row and card has the same structure: 1 what it is (title) · 2 the candidate ID · 3 where it stands (reason or outcome), each one line, cut with an ellipsis; time or timer on the right. */
+const line3 = s => [s.reason || s.rowReason, s.rowNote].filter(Boolean).join(' · ');
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
   const esc = !!s.req && !s.done;   // only what a candidate asked for carries the red edge
-  return (<button className={'crow2' + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. Open`}>
+  return (<button className={'crow2' + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. ${line3(s)}. Open`}>
     {s.icon ? <span className="ticon"><Icon name={s.icon} size={s.icon === 'pause' ? 12 : 16} /></span> : <Avatar size="xs" src={av(s.who)} name={s.who} />}
-    <span className="cx">{s.done
-      ? <><span className="l2 rt"><span className="tt">{s.ask}</span></span><span className="p3 pv">{s.who}{(s.rowReason || s.reason) && ' · ' + (s.rowReason || s.reason)}</span></>
-      : <><span className="l2 rt" title={s.ask}><span className="tt">{s.ask}</span></span><span className="p3 pv1">{s.who}</span>{(s.rowReason || s.reason || s.rowNote) && <span className="p3 pv1" title={[s.rowReason || s.reason, s.rowNote].filter(Boolean).join(' · ')}>{[s.rowReason || s.reason, s.rowNote].filter(Boolean).join(' · ')}</span>}</>}</span>
+    <span className="cx"><span className="l2 rt" title={s.ask}><span className="tt">{s.ask}</span></span><span className="p3 pv1">{s.who}</span>{line3(s) && <span className="p3 pv1" title={line3(s)}>{line3(s)}</span>}</span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</span>
     {s.progress != null && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
   </button>);
@@ -725,7 +728,7 @@ function View({ s }) {
   s = { ...s, ask: cd(s.ask), reason: cd(s.reason), rowReason: cd(s.rowReason), rowNote: cd(s.rowNote), summary: cd(s.summary) };
   if (tcx && s.quote) s = { ...s, quote: null };   // threads: the card sits under the message it answers, so it doesn't quote it again
   // a finished card (decided by you, or handled by Alvy) goes back to one compact row and opens or closes on click
-  if (s.done && !exp) return <CardRow s={{ ...s, quote: null, rowReason: s.done.text }} onOpen={() => setExp(true)} />;   /* the row says what was decided, not what was asked */
+  if (s.done && !exp) return <CardRow s={{ ...s, quote: null, reason: s.done.text, rowReason: null, rowNote: null }} onOpen={() => setExp(true)} />;   /* the row says what was decided, not what was asked */
   if (s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} />;
   if (ic && ic.resolved && s.done) return <ResolvedItem s={s} doneAt={ic.doneAt} />;
   if (ic && !s.done && !ic.focused) return <CardRow s={s} onOpen={ic.open} />;
@@ -974,13 +977,13 @@ function Onboard({ c, id, age }) {
     : st === 'rej' ? { text: 'Rejected by you', effect: `${c.who} can't start the exam.`, tone: 'bad', undo }
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
   if (byAlvy) return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: true,
-    ask: 'Check-in', reason: result, rowReason: result,
+    ask: 'Check-in', reason: result,
     done: decided || (fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' }) }} />;   /* the footer says only what Alvy did; the result is already the card's second line */
-  const part = appr.length ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved, ${APPR.filter(a => !appr.includes(a[0])).map(a => a[1]).join(', ')} still to review` : null;
+  const part = appr.length ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
   return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: !fail,
-    ask: decided ? 'Check-in' : 'Check-in waiting for you', reason: part || result, rowReason: part || result,
+    ask: 'Check-in', reason: part || result,
     choices: [], done: st === 'sent' ? null : decided,
-    ...(st === 'sent' ? { ask: 'Redo sent', reason: `Waiting for ${c.who} to redo the ${redoNames} check`, rowReason: `Waiting for ${c.who} to redo the ${redoNames} check`, story: undefined } : {}) }} />;
+    ...(st === 'sent' ? { reason: 'Redo sent' } : {}) }} />;
 }
 
 const REQ = {
