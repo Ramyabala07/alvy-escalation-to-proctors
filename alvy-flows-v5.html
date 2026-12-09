@@ -322,7 +322,10 @@
   /* detail rows */
   .r { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
   .r + .r { border-top: 1px solid var(--border-subtle); }
-  .r .acts { display: flex; justify-content: flex-end; align-items: center; gap: 10px; width: 82px; flex: none; }
+  .r .acts { display: flex; justify-content: flex-end; align-items: center; gap: 10px; width: 82px; flex: none; } .details .r:has(.rbtn) .acts { width: 36px; }   /* one button: Dismiss, or Undo once dismissed */
+  .details .r:has(.rbtn):not(.decided) .acts { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }   /* Dismiss shows on hover or keyboard focus; Undo on a dismissed row always shows */
+  .details .r:has(.rbtn):hover .acts, .details .r:has(.rbtn):focus-within .acts { opacity: 1; }
+  @media (hover: none) { .details .r:has(.rbtn):not(.decided) .acts { opacity: 1; } }
 
   .r .ic { width: 24px; height: 24px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; }
   .r .ic.ok { background: var(--success-surface); color: var(--success-strong); } .r .ic.bad { background: var(--error-surface); color: var(--error-emphasis); }
@@ -450,7 +453,7 @@
   .crow2.attn { border-left: 3px solid var(--error-strong); }
   .csearch { padding: 8px 12px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); flex: none; }   /* its own row under the pane header, not part of it */
   .snapm.set { gap: 12px; } .viewer > .snapm.set { width: min(940px, 100%); } .snapm .sg { display: grid; gap: 12px; } .snapm .sf { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; } .snapm.set.face img { aspect-ratio: 4 / 3; object-fit: cover; } .snapm .sf figcaption { color: var(--text-primary); }
-  .details .r:has(.rbtn):hover { background: var(--bg-muted); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--radius-md); } .bb-body .r:has(.rbtn):hover { background: rgba(255, 255, 255, .08); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; } .r:has(.rbtn) { transition: background var(--duration-fast); }
+  .details .r:has(.rbtn):hover { background: var(--bg-muted); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--radius-md); } .bb-body .r:has(.rbtn):hover { background: rgba(255, 255, 255, .08); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; } .r:has(.rbtn) { transition: background var(--duration-fast); cursor: pointer; } .rbtn:focus-visible .tx, .rbtn:focus-visible .ic { outline: 2px solid var(--focus-ring, var(--interactive-primary)); outline-offset: 2px; border-radius: 4px; }
   .rrow.auto { opacity: .4; transition: opacity var(--duration-fast); }
   .rrow.auto:hover, .rrow.auto:focus-within, .rrow.auto:has(.rrb[aria-expanded="true"]) { opacity: 1; }
   .rrt { display: flex; flex-direction: column; min-width: 0; flex: 1; } .rrt .l2 { color: var(--text-primary); } .rrm { color: var(--text-secondary); } .rrm.auto { color: var(--text-primary); font-weight: 500; }
@@ -827,7 +830,7 @@ const INC = {
 };
 /* Incidents are Alvy's: it assists and warns on its own, so an incident never waits in Escalations. It lives in the candidate's 1:1 chat as a one-line entry; opening it shows the evidence, and the proctor can dismiss an event (or the whole incident) as a false detection, now or later. Anything not dismissed counts as acknowledged. */
 function Incident({ k, id, age, review }) {
-  const d = INC[k];
+  const d = INC[k]; const openFocus = useContext(Ctx).openFocus;
   const [dis, setDis] = useS(id + '.dis', {}); const [ack, setAck] = useS(id + '.ack', false); const [sel, setSel] = useState(null); const [open, setOpen] = useState(false); const [clipIt, setClipIt] = useState(null); const variant = useContext(Ctx).variant;
   const closed = age >= WINDOW; const evs = d.ev.filter(e => age >= e.delay);
   const cur = Math.min(sel ?? evs.length - 1, evs.length - 1);
@@ -838,10 +841,10 @@ function Incident({ k, id, age, review }) {
   const s = {
     who: d.who, time: d.time, icon: evs[cur].icon, ask: evs[cur].label, dim: !review || ack || allDis,
     rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'}`, rowNote: status, rowChip: isNew ? 'New event' : null,
-    evidence: undefined, eventsOpen: true, hideStatus: true, link: { label: 'Open detailed view', who: d.who }, ...(review ? { story: d.story } : {}),   /* no evidence preview on the card: the footage is in the detailed view; the event rows stay */
-    details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (dis[e.id] ? ' decided' : '')}>
-      <Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={!review && fresh && !dis[e.id]} />
-      <span className="acts">{dis[e.id] ? <Tip label="Undo"><IconButton icon="arrow-rotate-left" aria-label={`Undo dismissing ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: false }))} /></Tip>
+    evidence: undefined, eventsOpen: true, hideStatus: true, ...(review ? { story: d.story } : {}),   /* no evidence preview and no link: each event row opens that event in the detailed view */
+    details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (dis[e.id] ? ' decided' : '')} onClick={() => openFocus(d.who, null, clk(e.time))}>{/* the whole row opens the event; the button inside is for the keyboard (Enter bubbles to the row) */}
+      <button className="rbtn" aria-label={`Open ${e.label} at ${e.time} in the detailed view`}><Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={!review && fresh && !dis[e.id]} /></button>
+      <span className="acts" onClick={ev => ev.stopPropagation()}>{dis[e.id] ? <Tip label="Undo"><IconButton icon="arrow-rotate-left" aria-label={`Undo dismissing ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: false }))} /></Tip>
         : <Tip label="Dismiss as false detection"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: true }))} /></Tip>}</span>
     </div>); }),
     choices: allDis || ack ? [] : [{ value: 'ack', label: 'Acknowledge' }, { value: 'dismiss', label: 'Dismiss' }],
@@ -974,7 +977,9 @@ const OKV = { id: 'Matches registration', env: 'Clear' };
 /* Check-in cards (V5). The decision lives in the candidate's detailed view (Onboarding Checks + the dock: Approve with partial approval and a comment,
    Redo, Reject), so the chat card only says where things stand and links there.
    Proctor approves: "Check-in waiting for you" until decided. Alvy handles: a read-only record, "Approved by Alvy" or "Alvy asked for a redo". */
-const APPR = [['id', 'Photo ID'], ['env', '360 Scan']];   // the approve modal's two parts; Photo ID covers the ID and face comparison
+const APPR = [['id', 'ID'], ['env', 'Room']];   // the two checks, approved one at a time; ID covers the document and the face comparison
+/* Who has cleared a check: you (approved it), Alvy (it passed and Alvy handles check-ins), or nobody yet. */
+const clearedBy = (k, appr, byAlvy, fail) => appr.includes(k) ? 'you' : byAlvy && !(fail && fail.id === k) ? 'alvy' : null;
 function Onboard({ c, id, age }) {
   const ctx = useContext(Ctx); const byAlvy = ctx.onb === 'alvy';
   const [st, setSt] = useS(id + '.st', 'open'); const [fixed] = useS(id + '.fixed', false); const [pick] = useS(id + '.pick', []); const [appr, setAppr] = useS(id + '.appr', []);
@@ -982,7 +987,8 @@ function Onboard({ c, id, age }) {
   usePending(id, c.who, 'open', !byAlvy && !['ok', 'rej'].includes(st));
   const fail = c.fail && !fixed ? c.fail : null;
   /* the three checks from the V4 card: ID, Face, Room. Each row opens to the capture it was judged on */
-  const rows = Object.keys(LBL).map(k => (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
+  const rows = Object.keys(LBL).map(k => appr.includes(k) ? { id: k, ok: true, l: LBL[k], v: 'Approved by you' }   /* approved one check at a time: its row says so, the others still wait */
+    : (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
   const body = <CheckRows c={c} rows={rows} fixed={fixed} />;
   const modal = dlg && <OnbDecide kind={dlg} c={c} o={onbState(ctx, c, ONB.indexOf(c))} onClose={() => setDlg(null)} />;
   const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in the rows below */
@@ -991,7 +997,8 @@ function Onboard({ c, id, age }) {
   const decided = st === 'ok' ? { text: 'Approved by you', tone: 'ok', undo }
     : st === 'rej' ? { text: 'Rejected by you', effect: `${c.who} can't start the exam.`, tone: 'bad', undo }
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
-  const part = appr.length && st !== 'ok' ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
+  const left = APPR.filter(a => !appr.includes(a[0])).map(a => a[1]);   // checks still waiting for you
+  const part = appr.length && left.length && st !== 'ok' ? `${appr.map(k => LBL[k]).join(', ')} approved · ${left.join(', ')} waiting for you` : null;
   /* Alvy handles: a record of what Alvy did, with the one action that overrides it: Approve when Alvy asked for a redo, Ask for a redo when Alvy approved */
   if (byAlvy) return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', body, passive: true,
     ask: 'Check-in', reason: part || result,
@@ -1000,7 +1007,7 @@ function Onboard({ c, id, age }) {
       : fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' } }} /></>;   /* the footer says what Alvy did; the override sits under it */
   return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', body, passive: !fail,
     ask: 'Check-in', reason: part || result,
-    choices: st === 'sent' ? [] : [{ value: 'approve', label: 'Approve' }, { value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,   // was Acknowledge on the V4 card
+    choices: st === 'sent' ? [] : [{ value: 'approve', label: part ? `Approve ${left.join(', ')}` : 'Approve' }, { value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,   // was Acknowledge on the V4 card; after a partial approval it approves what is left
     done: st === 'sent' ? null : decided,
     ...(st === 'sent' ? { reason: 'Redo sent' } : {}) }} /></>;
 }
@@ -1639,7 +1646,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bb</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bc</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1706,28 +1713,29 @@ function OnbPane({ who }) {
 function OnbDecide({ kind, c, o, onClose }) {
   const ctx = useContext(Ctx); const { now } = ctx; const id = o.id;
   const put = up => ctx.setStore(s => ({ ...s, ...Object.fromEntries(Object.entries(up).map(([k, v]) => [id + '.' + k, v])) }));
-  const [parts, setParts] = useState(APPR.map(a => a[0]).filter(k => !o.appr.includes(k)));
-  const [redo, setRedo] = useState(c.fail && !o.fixed ? [c.fail.id] : []);
+  const cb = k => clearedBy(k, o.appr, o.byAlvy, c.fail && !o.fixed ? c.fail : null);   // 'you' / 'alvy' / null
+  const [parts, setParts] = useState(APPR.map(a => a[0]).filter(k => !cb(k)));
+  const [redo, setRedo] = useState(c.fail && !o.fixed && !o.appr.includes(c.fail.id) ? [c.fail.id] : []);
   if (kind === 'approve') return <Modal open onOpenChange={v => !v && onClose()} title={`Approve ${c.who}'s check-in`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
     primaryAction={{ label: 'Approve', disabled: !parts.length, onClick: () => {
-      const all = [...new Set([...o.appr, ...parts])]; const full = APPR.every(a => all.includes(a[0]));
+      const all = [...new Set([...o.appr, ...parts])]; const full = APPR.every(a => all.includes(a[0]) || cb(a[0]) === 'alvy');   // under Alvy handles, a check that passed is already cleared by Alvy
       put(full ? { st: 'ok', appr: all, dt: now } : { appr: all });
       const names = parts.map(k => APPR.find(a => a[0] === k)[1]).join(' and ');
       toast.success(full ? `${c.who}'s check-in approved` : `${names} approved`, { description: full ? `${c.who} continues to the exam.` : 'The rest of the check-in is still waiting for you.' });
       onClose(); } }}>
     <div className="odec"><span className="l2">What are you approving?</span>
-      {APPR.map(([k, l]) => <Checkbox key={k} label={l} description={o.appr.includes(k) ? 'Already approved' : k === 'id' ? 'ID document and face comparison' : 'Room scan'}
-        checked={o.appr.includes(k) || parts.includes(k)} disabled={o.appr.includes(k)} onCheckedChange={on => setParts(p => on ? [...p, k] : p.filter(x => x !== k))} />)}
-      {o.failed && <p className="p3 warn"><Icon name="circle-exclamation" size={12} /> {c.fail.v}. Approving accepts the mismatch.</p>}
+      {APPR.map(([k, l]) => <Checkbox key={k} label={l} description={cb(k) === 'you' ? 'Approved by you' : cb(k) === 'alvy' ? 'Approved by Alvy' : k === 'id' ? 'Document and face comparison' : 'Room scan'}
+        checked={!!cb(k) || parts.includes(k)} disabled={!!cb(k)} onCheckedChange={on => setParts(p => on ? [...p, k] : p.filter(x => x !== k))} />)}
+      {o.failed && parts.includes(c.fail.id) && <p className="p3 warn"><Icon name="circle-exclamation" size={12} /> {c.fail.v}. Approving accepts the mismatch.</p>}
       <TextArea label="Comment (optional)" helperText="Comments will not be visible to the candidate." rows={4} /></div></Modal>;
   if (kind === 'redo') return <Modal open onOpenChange={v => !v && onClose()} title={`Ask ${c.who} to redo`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
     primaryAction={{ label: redo.length ? `Ask for ${redo.length} redo${redo.length > 1 ? 's' : ''}` : 'Ask for a redo', disabled: !redo.length, onClick: () => {
       put({ st: 'sent', at: now, pick: redo }); toast.info(`Redo sent to ${c.who}`, { description: 'Alvy walks them through it and brings it back to you.' }); onClose(); } }}>
     <div className="odec"><span className="l2">Which checks?</span>
-      {Object.keys(LBL).map(k => <Checkbox key={k} label={LBL[k]} description={c.fail && c.fail.id === k && !o.fixed ? c.fail.v : 'Passed'}
-        checked={redo.includes(k)} onCheckedChange={on => setRedo(p => on ? [...p, k] : p.filter(x => x !== k))} />)}</div></Modal>;
+      {Object.keys(LBL).map(k => <Checkbox key={k} label={LBL[k]} description={o.appr.includes(k) ? 'Approved by you' : c.fail && c.fail.id === k && !o.fixed ? c.fail.v : 'Passed'}
+        checked={redo.includes(k)} disabled={o.appr.includes(k)} onCheckedChange={on => setRedo(p => on ? [...p, k] : p.filter(x => x !== k))} />)}</div></Modal>;
   return <Modal open onOpenChange={v => !v && onClose()} role="alertdialog" title={`Reject ${c.who}'s check-in?`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
     primaryAction={{ label: 'Reject check-in', destructive: true, onClick: () => { put({ st: 'rej', dt: now }); toast.info(`${c.who}'s check-in rejected`, { description: `${c.who} can't start the exam. Undo from the card in the chat.` }); onClose(); } }}>
@@ -1794,13 +1802,13 @@ const CaretGlyph = () => <svg width="6" height="4" viewBox="0 0 6 4" fill="curre
 const I20 = n => <Icon name={n} size={20} />;
 const PANES = [['queue', I20('box-check'), 'Onboard', 'Onboard'], ['sop', I20('file-lines'), 'SOP', 'SOP'], ['det', <AddressBookGlyph />, 'Details', 'Details'], ['onb', I20('circle-check'), 'Onboarding checks', 'Onboarding Checks'],
   ['sys', <ComputerGlyph />, 'System overview', 'System Overview'], ['act', I20('list'), 'Activity', 'Activity']];
-function FocusView({ who, left, setLeft }) {
+function FocusView({ who, left, setLeft, at }) {
   const ctx = useContext(Ctx); const { sim, now } = ctx;
   const queueN = ONB.filter(c => c.appear <= now).length, waitingN = ONB.filter((c, i) => onbState(ctx, c, i).waiting).length;
   const nowMin = clockSec(sim) / 60, start = 540, span = Math.max(60, nowMin - start);
   const evs = LOG.filter(e => e.who === who && e.kind === 'event' && e.t <= now).map((e, k) => ({ ...e, m: clk(e.time), k }));
   const incs = LOG.filter(e => e.who === who && e.kind === 'incident' && e.t <= now).map(e => ({ m: clk(e.time), sus: /suspension/.test(e.text), text: e.text }));
-  const [rev, setRev] = useState(null);   // the minute under review; null is live
+  const [rev, setRev] = useState(() => at != null && at < clockSec(sim) / 60 - 0.2 ? Math.max(540, at) : null);   // the minute under review; null is live. Opening from an event row starts on that event
   // check-in decisions, made here rather than on the chat card: Approve (partial, with a comment), Redo, Reject
   const oi = ONB.findIndex(x => x.who === who), oc = ONB[oi], os = oc ? onbState(ctx, oc, oi) : null;
   const [dlg, setDlg] = useState(null);
@@ -1881,7 +1889,7 @@ function App() {
   const now = Math.floor(sim);
   const [store, setStore] = useState({}); const [pend, setPendMap] = useState({}); const [readAt, setReadAt] = useState({});
   useEffect(() => {   // a redo comes back 6 s after it was sent and re-enters the chat as new
-    const up = {}; ONB.forEach((c, i) => { const id = 'onb' + i; if (store[id + '.st'] === 'sent' && now - (store[id + '.at'] || 0) >= 6) Object.assign(up, { [id + '.fixed']: true, [id + '.rt']: now, [id + '.st']: 'open', [id + '.appr']: [] }); });
+    const up = {}; ONB.forEach((c, i) => { const id = 'onb' + i; if (store[id + '.st'] === 'sent' && now - (store[id + '.at'] || 0) >= 6) Object.assign(up, { [id + '.fixed']: true, [id + '.rt']: now, [id + '.st']: 'open', [id + '.appr']: (store[id + '.appr'] || []).filter(k => !(store[id + '.pick'] || []).includes(k)) }); });
     if (Object.keys(up).length) setStore(s => ({ ...s, ...up })); }, [now, store]);
   const [layout] = useState('global');   /* V4 keeps the global chat only */ const [gPick, setGPick] = useState(false); const [chatFrom, setChatFrom] = useState('list'); const [thread, setThread] = useState(null); const [replyTo, setReplyTo] = useState(null); const [sent, setSent] = useState([]); const [cand, setCand] = useState(null);
   const reset = (t = 0) => { setSim(t); setPlaying(true); setStore({}); setPendMap({}); setReadAt({}); setThread(null); setReplyTo(null); setSent([]); setCand(null); setEpoch(e => e + 1); };
@@ -1895,7 +1903,8 @@ function App() {
   const allOn = UC.every(([k]) => on[k]);
   const [ctlOpen, setCtlOpen] = useState(false); const [chatOpen, setChatOpen] = useState(true); const [pane, setPane] = useState('alerts');
   const [focus, setFocus] = useState(null); const [left, setLeft] = useState(null);   // the candidate in the detailed view, and its left pane (onboarding checks or activity)
-  const openFocus = (w, view) => { setFocus(w); setLeft(PANES.some(x => x[0] === view) ? view : null); };
+  const [focusAt, setFocusAt] = useState({ m: null, n: 0 });
+  const openFocus = (w, view, m) => { setFocus(w); setFocusAt(a => ({ m: m ?? null, n: a.n + 1 })); if (view !== null) setLeft(PANES.some(x => x[0] === view) ? view : null); };   /* m: the minute to open the footage at (an event row); view null keeps the left pane as it is */
   const openEsc = items.filter(it => !it.msg && pend[it.id]?.open && pend[it.id].kind !== 'passive').length;
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => new URLSearchParams(location.search).get('theme') || document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
@@ -1905,7 +1914,7 @@ function App() {
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title={focus ? `Detailed view for ${focus}${PROFILE[focus] ? ` · ${PROFILE[focus].name}` : ''}` : 'Python Developer assessment · Live proctoring'}
         actions={focus ? <Button variant="tertiary-gray" leadingIcon={<Icon name="grid" />} onClick={() => setFocus(null)}>All candidates</Button> : <Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
       <div className="room">
-        <div className={'grid-area' + (focus ? ' focus' : '')}>{focus ? <FocusView key={focus} who={focus} left={left} setLeft={setLeft} /> : <div className="centreph" aria-hidden="true"></div>}</div>
+        <div className={'grid-area' + (focus ? ' focus' : '')}>{focus ? <FocusView key={focus + '|' + focusAt.n} who={focus} at={focusAt.m} left={left} setLeft={setLeft} /> : <div className="centreph" aria-hidden="true"></div>}</div>
         <RtPushPane className={'chatpane v3' + (layout === 'broadcast' ? ' bcast' : '')} side="right" title={layout === 'split' ? (pane === 'alerts' ? 'Escalations' : 'Candidate chat') : layout === 'global' || layout === 'threads' || layout === 'broadcast' ? (chatSwitch === 'tabs' ? 'Chat' : gPick ? 'Candidate chats' : 'Chat') : 'Escalations & Candidate Chat'} width={312} open={chatOpen}
           actions={<>{chatSwitch === 'icons' && (gPick
             ? <Tip label="Back to chat"><span className="hbadge"><IconButton icon="bell" aria-label={`Back to chat${openEsc ? `, ${openEsc} escalations waiting` : ''}`} onClick={() => { setCand(null); setGPick(false); }} />{openEsc > 0 && <span className="hb"><Badge type="number" color="red" count={openEsc} /></span>}</span></Tip>
