@@ -617,7 +617,7 @@ const Outcome = ({ d }) => { const ui = useContext(Ctx).ui; return <div classNam
   {d.undo && <span className="undo"><Button variant="tertiary-color" onClick={d.undo}>Undo</Button></span>}</div>; };
 function CardA({ s, onCollapse, startOpen }) {
   const ui = useContext(Ctx).ui; const [open, setOpen] = useState(!!(startOpen || s.eventsOpen)); const done = !!s.done;
-  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const esc = !!s.req && !done;   // only what a candidate asked for carries the red edge
+  const ic = useContext(ItemCtx); const cx = useContext(Ctx); const esc = false;   // no red edge on any card, requests included
   const replyFrom = x => { ui.openThread(x.who); ui.reply({ to: x.who, author: x.quote.author, text: x.quote.text, time: x.time }); };
   useEffect(() => setOpen(!!(startOpen || s.eventsOpen)), [done]);
   return (<article className={'acard' + (done ? ' done' : '') + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '')} aria-label={`${s.ask} ${s.who}`}>
@@ -678,7 +678,7 @@ function BubbleB({ s, onCollapse, startOpen }) {
 const line3 = s => [s.reason || s.rowReason, s.rowNote].filter(Boolean).join(' · ');
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
-  const esc = !!s.req && !s.done;   // only what a candidate asked for carries the red edge
+  const esc = false;   // no red edge on any row, requests included
   return (<button className={'crow2' + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. ${line3(s)}. Open`}>
     {s.icon ? <span className="ticon"><Icon name={s.icon} size={s.icon === 'pause' ? 12 : 16} /></span> : <Avatar size="xs" src={av(s.who)} name={s.who} />}
     <span className="cx"><span className="l2 rt" title={s.ask}><span className="tt">{s.ask}</span></span><span className="p3 pv1">{s.who}</span>{line3(s) && <span className="p3 pv1" title={line3(s)}>{line3(s)}</span>}</span>
@@ -724,12 +724,13 @@ function TPoll({ s, chosen, reply, children }) {
     value={chosen ?? null} onValueChange={v => s.onChoose && s.onChoose(v)}>{children}</ChatPoll>;
 }
 function View({ s }) {
-  const v = useContext(Ctx).variant; const ic = useContext(ItemCtx); const tcx = useContext(TCtx); const [exp, setExp] = useState(false);
+  const v = useContext(Ctx).variant; const tmr = useContext(Ctx).sla; const ic = useContext(ItemCtx); const tcx = useContext(TCtx); const [exp, setExp] = useState(false);
   s = { ...s, ask: cd(s.ask), reason: cd(s.reason), rowReason: cd(s.rowReason), rowNote: cd(s.rowNote), summary: cd(s.summary) };
+  if (tmr === 'none' && s.urgency?.mode === 'wait') s = { ...s, urgency: null, progress: null };   // Request timer off (the default): the card shows the time it came in, no countdown
   if (tcx && s.quote) s = { ...s, quote: null };   // threads: the card sits under the message it answers, so it doesn't quote it again
   // a finished card (decided by you, or handled by Alvy) goes back to one compact row and opens or closes on click
   if (s.done && !exp) return <CardRow s={{ ...s, quote: null, reason: s.done.text, rowReason: null, rowNote: null }} onOpen={() => setExp(true)} />;   /* the row says what was decided, not what was asked */
-  if (s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} />;
+  if (s.done && exp) return <CardA s={s} onCollapse={() => setExp(false)} startOpen={!!s.onb} />;   // an opened check-in record shows its three checks
   if (ic && ic.resolved && s.done) return <ResolvedItem s={s} doneAt={ic.doneAt} />;
   if (ic && !s.done && !ic.focused) return <CardRow s={s} onOpen={ic.open} />;
   const collapse = ic && !s.done ? ic.collapse : undefined;
@@ -828,9 +829,9 @@ function Incident({ k, id, age, review }) {
   const s = {
     who: d.who, time: d.time, icon: evs[cur].icon, ask: evs[cur].label, dim: !review || ack || allDis,
     rowReason: `Incident ${d.n} · ${evs.length} ${evs.length > 1 ? 'events' : 'event'}`, rowNote: status, rowChip: isNew ? 'New event' : null,
-    evidence: review ? undefined : { kind: 'clips', items: evs.map(e => ({ ...e, alt: `${d.who}: ${e.label} at ${e.time}` })) }, sel: cur, step: dl => setSel((cur + dl + evs.length) % evs.length), eventsOpen: true, hideStatus: true, ...(review ? { story: d.story, link: { label: 'Open detailed view', who: d.who } } : {}),
+    evidence: undefined, eventsOpen: true, hideStatus: true, link: { label: 'Open detailed view', who: d.who }, ...(review ? { story: d.story } : {}),   /* no evidence preview on the card: the footage is in the detailed view; the event rows stay */
     details: () => evs.map((e, i) => { const fresh = e.delay > 0 && age - e.delay < 12; return (<div key={e.id} className={'r' + (dis[e.id] ? ' decided' : '')}>
-      {review ? <Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} /> : <button className="rbtn" onClick={() => setSel(i)} aria-label={`Show ${e.label} at ${e.time}`}><Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={fresh && !dis[e.id]} /></button>}
+      <Row icon={e.icon} l={e.label} v={dis[e.id] ? 'Dismissed' : e.v} tm={e.time} neu={!review && fresh && !dis[e.id]} />
       <span className="acts">{dis[e.id] ? <Tip label="Undo"><IconButton icon="arrow-rotate-left" aria-label={`Undo dismissing ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: false }))} /></Tip>
         : <Tip label="Dismiss as false detection"><IconButton icon="xmark-regular" aria-label={`Dismiss ${e.label} at ${e.time}`} onClick={() => setDis(x => ({ ...x, [e.id]: true }))} /></Tip>}</span>
     </div>); }),
@@ -965,10 +966,15 @@ const OKV = { id: 'Matches registration', face: '88% match', env: 'Clear' };
    Proctor approves: "Check-in waiting for you" until decided. Alvy handles: a read-only record, "Approved by Alvy" or "Alvy asked for a redo". */
 const APPR = [['id', 'Photo ID'], ['env', '360 Scan']];   // the approve modal's two parts; Photo ID covers the ID and face comparison
 function Onboard({ c, id, age }) {
-  const byAlvy = useContext(Ctx).onb === 'alvy';
+  const ctx = useContext(Ctx); const byAlvy = ctx.onb === 'alvy';
   const [st, setSt] = useS(id + '.st', 'open'); const [fixed] = useS(id + '.fixed', false); const [pick] = useS(id + '.pick', []); const [appr, setAppr] = useS(id + '.appr', []);
+  const [dlg, setDlg] = useState(null);   // Approve / Ask for a redo open the same modals as the detailed view's dock
   usePending(id, c.who, 'open', !byAlvy && !['ok', 'rej'].includes(st));
   const fail = c.fail && !fixed ? c.fail : null;
+  /* the three checks from the V4 card: ID, Face, Room. Each row opens to the capture it was judged on */
+  const rows = Object.keys(LBL).map(k => (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
+  const body = <CheckRows c={c} rows={rows} fixed={fixed} />;
+  const modal = dlg && <OnbDecide kind={dlg} c={c} o={onbState(ctx, c, ONB.indexOf(c))} onClose={() => setDlg(null)} />;
   const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in View checks */
   const link = { label: 'View checks', who: c.who, view: 'onb' };
   const redoNames = pick.map(k => REDO_LBL[k]).join(' and ');
@@ -976,14 +982,15 @@ function Onboard({ c, id, age }) {
   const decided = st === 'ok' ? { text: 'Approved by you', tone: 'ok', undo }
     : st === 'rej' ? { text: 'Rejected by you', effect: `${c.who} can't start the exam.`, tone: 'bad', undo }
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
-  if (byAlvy) return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: true,
+  if (byAlvy) return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: true,
     ask: 'Check-in', reason: result,
     done: decided || (fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' }) }} />;   /* the footer says only what Alvy did; the result is already the card's second line */
   const part = appr.length ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
-  return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body: null, passive: !fail,
+  return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: !fail,
     ask: 'Check-in', reason: part || result,
-    choices: [], done: st === 'sent' ? null : decided,
-    ...(st === 'sent' ? { reason: 'Redo sent' } : {}) }} />;
+    choices: st === 'sent' ? [] : [{ value: 'approve', label: 'Approve' }, { value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,   // was Acknowledge on the V4 card
+    done: st === 'sent' ? null : decided,
+    ...(st === 'sent' ? { reason: 'Redo sent' } : {}) }} /></>;
 }
 
 const REQ = {
@@ -1404,7 +1411,7 @@ function StreamPane({ items }) {
   const visible = items.filter(it => it.appear <= now);
   const said = decisionMsgs(visible, ctx.store);
   const tm = t => fmtT(clockSec(t) / 60).replace(/ [AP]M$/, '');
-  const logs = [...LOG.filter(e => e.t <= now), ...said.map(m => ({ src: m.src, who: m.who, t: m.t, kind: 'alvymsg', text: m.text, label: m.label, time: tm(m.t) })), ...redoMsgs(visible, ctx.store).map(m => ({ ...m, time: tm(m.t) })), ...handledMsgs(visible)];
+  const logs = [...LOG.filter(e => e.t <= now && (ctx.acts === 'on' || e.kind === 'alvymsg')), ...said.map(m => ({ src: m.src, who: m.who, t: m.t, kind: 'alvymsg', text: m.text, label: m.label, time: tm(m.t) })), ...redoMsgs(visible, ctx.store).filter(m => ctx.acts === 'on' || m.kind === 'alvymsg').map(m => ({ ...m, time: tm(m.t) })), ...handledMsgs(visible)];   // activity lines (detections, incidents opened, Alvy actions) only when the control shows them
   const isAct = it => !it.msg && ACT_UC.has(it.uc) && !(it.uc === 'onboarding' && ctx.onb === 'alvy');   // decisions for the proctor; decided ones stay in place
   const isOpenAct = it => isAct(it) && (pend[it.id]?.open ?? true);
   const effAt = it => ctx.store[it.id + '.rt'] || it.appear;   // a redone check-in counts as new again
@@ -1599,14 +1606,17 @@ const END = 450;
 const UC_SHORT = { onboarding: 'Check-ins', incident: 'Incidents', suspension: 'Suspensions', break: 'Breaks', pause: 'Pauses', accommodation: 'Accommodations', notsent: 'Failed sends', handled: 'Handled by Alvy', chat: 'Messages' };
 const ExpandGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" /></svg>;
 const PlayGlyph = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z" /></svg>;
-function ProtoControls({ chatSwitch, setChatSwitch, sla, setSla, onb, setOnb, theme, setTheme, onClose }) {
+function ProtoControls({ chatSwitch, setChatSwitch, sla, setSla, acts, setActs, onb, setOnb, theme, setTheme, onClose }) {
   return (<section className="ctl" aria-label="Prototype controls">
     <header className="ctl-head"><h2 className="h5">Prototype controls</h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec"><div className="ctl-field"><span className="l2">Chat switch</span>
       <Tabs variant="primary" value={chatSwitch} onValueChange={setChatSwitch}><TabList aria-label="How to switch between the global chat and candidate chats"><Tab value="icons">Icons</Tab><Tab value="tabs">Two tabs</Tab></TabList></Tabs></div>
-      <div className="ctl-field"><span className="l2">Response time</span>
-      <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Whether requests have a response SLA"><Tab value="off">Without SLA</Tab><Tab value="on">With SLA</Tab></TabList></Tabs>
-      <span className="p3 muted">No SLA is defined yet. With SLA uses 2 minutes as a placeholder.</span></div>
+      <div className="ctl-field"><span className="l2">Request timer</span>
+      <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Timer on candidate requests"><Tab value="none">Off</Tab><Tab value="wait">Waiting time</Tab><Tab value="on">With SLA</Tab></TabList></Tabs>
+      <span className="p3 muted">Off: requests show when they came in. Waiting time counts up from the request. No SLA is defined yet; With SLA uses 2 minutes as a placeholder.</span></div>
+      <div className="ctl-field"><span className="l2">Activity lines in chat</span>
+      <Tabs variant="primary" value={acts} onValueChange={setActs}><TabList aria-label="Show detections and Alvy's actions as lines in the chat"><Tab value="off">Hidden</Tab><Tab value="on">Shown</Tab></TabList></Tabs>
+      <span className="p3 muted">Hidden: the chat shows only cards, incidents and messages from Alvy, candidates and you. Shown adds a line for each detection, incident and Alvy action.</span></div>
       <div className="ctl-field"><span className="l2">Onboarding checks</span>
       <Tabs variant="primary" value={onb} onValueChange={setOnb}><TabList aria-label="Who handles onboarding checks"><Tab value="alvy">Alvy handles</Tab><Tab value="proctor">Proctor approves</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Theme</span>
@@ -1617,7 +1627,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build av</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build az</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1653,9 +1663,9 @@ const onbState = (ctx, c, i) => {   // where one candidate's onboarding stands, 
 function OnbPane({ who }) {
   const ctx = useContext(Ctx); const i = ONB.findIndex(c => c.who === who);
   const c = i >= 0 ? ONB[i] : { who, id: FACE[who] || 'desk', live: 'live-' + (FACE[who] || 'desk'), fail: null, time: '9:00 AM', appear: 0 };
-  const o = i >= 0 ? onbState(ctx, c, i) : { fixed: false, st: 'ok', failed: false, byAlvy: true, waiting: false, done: true, appr: [] };
+  const o = i >= 0 ? onbState(ctx, c, i) : { fixed: false, st: 'alvy', failed: false, byAlvy: true, waiting: false, done: true, appr: [] };   // checked in before the session: Alvy approved it
   const { fixed, st, failed, byAlvy } = o;
-  const P = PROFILE[who] || PROFILE.C15812; const idBad = c.fail?.id === 'id' && !fixed, faceBad = c.fail?.id === 'face' && !fixed, envBad = c.fail?.id === 'env' && !fixed;
+  const P = PROFILE[who] || { ...PROFILE.C15812, name: `Candidate ${who}` }; const idBad = c.fail?.id === 'id' && !fixed, faceBad = c.fail?.id === 'face' && !fixed, envBad = c.fail?.id === 'env' && !fixed;
   const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
   const step = o.done
     ? <div className="ostep"><i className="ok" /><span className="l1">Onboarding Complete · {c.time}</span><span className="p3 by">By {st === 'ok' ? <>you</> : <>Alvy</>}</span></div>
@@ -1848,7 +1858,8 @@ function FloatFab({ onOpen, inset }) {
 }
 function App() {
   const [chatSwitch, setChatSwitch] = useState(() => new URLSearchParams(location.search).get('switch') === 'tabs' ? 'tabs' : 'icons');   // icons = the existing header icon; tabs = option A, two labelled tabs
-  const [sla, setSla] = useState(() => new URLSearchParams(location.search).get('sla') === 'on' ? 'on' : 'off');   // With / without a response SLA on requests
+  const [sla, setSla] = useState(() => ({ on: 'on', wait: 'wait' })[new URLSearchParams(location.search).get('sla')] || 'none');   // request timer: none (default) / waiting time / with SLA
+  const [acts, setActs] = useState(() => new URLSearchParams(location.search).get('activity') === 'on' ? 'on' : 'off');   // activity lines (detections, incidents opened, Alvy actions) in the chat: hidden by default
   const [plan, setPlanState] = useState(() => new URLSearchParams(location.search).get('plan') === 'planned' ? 'planned' : 'today');   // Today = what exists; Planned = scenarios under discussion
   const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState(() => new URLSearchParams(location.search).get('template') === 'proctor' ? 'proctor' : 'alvy');   // and on Human on escalation   // the in-prototype controls are gone: ?template=alvy shows Human on escalation
   const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
@@ -1877,7 +1888,7 @@ function App() {
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => new URLSearchParams(location.search).get('theme') || document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return (<Ctx.Provider value={{ openFocus, focus, plan, sla, now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
+  return (<Ctx.Provider value={{ openFocus, focus, plan, sla, acts, now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
     <main className="app">
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title={focus ? `Detailed view for ${focus}${PROFILE[focus] ? ` · ${PROFILE[focus].name}` : ''}` : 'Python Developer assessment · Live proctoring'}
         actions={focus ? <Button variant="tertiary-gray" leadingIcon={<Icon name="grid" />} onClick={() => setFocus(null)}>All candidates</Button> : <Button variant="tertiary-gray" leadingIcon={<Icon name="users" />}>40 candidates</Button>} />
@@ -1900,7 +1911,7 @@ function App() {
         </> : <RtVerticalStripItem badge={openEsc + unreadMsgs > 0 ? <Badge type="dot" color="red" /> : undefined}>
           <Tip label={chatOpen ? 'Minimise chat' : 'Open chat'}><IconButton icon="message" aria-label={`Chat. ${openEsc} escalations, ${unreadMsgs} unread messages`} pressed={chatOpen} onClick={() => setChatOpen(o => !o)} /></Tip></RtVerticalStripItem>} />
       </div>
-      {ctlOpen ? <ProtoControls chatSwitch={chatSwitch} setChatSwitch={setChatSwitch} sla={sla} setSla={setSla} onb={onb} setOnb={setOnb} theme={theme} setTheme={setTheme} onClose={() => setCtlOpen(false)} />
+      {ctlOpen ? <ProtoControls chatSwitch={chatSwitch} setChatSwitch={setChatSwitch} sla={sla} setSla={setSla} acts={acts} setActs={setActs} onb={onb} setOnb={setOnb} theme={theme} setTheme={setTheme} onClose={() => setCtlOpen(false)} />
         : <FloatFab onOpen={() => setCtlOpen(true)} inset={focus ? (left ? 52 + 300 + 12 : 52 + 12) : 16} />}
       <Toaster placement="top-center" />
     </main>
