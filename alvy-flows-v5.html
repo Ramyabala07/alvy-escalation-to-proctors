@@ -242,10 +242,17 @@
   @media (prefers-reduced-motion: reduce) { .track { transition: none; } }
   .fstrip { padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); flex: none; }
   .view { width: 50%; height: 100%; display: flex; flex-direction: column; min-width: 0; position: relative; }
-  .log { flex: 1; min-height: 0; overflow: auto; background: var(--bg-muted); padding: 16px 12px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+  .log { flex: 1; min-height: 0; overflow: auto; background: var(--bg-muted); padding: 16px 4px 16px 12px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }   /* 4px + the 8px scrollbar lane = the 12px on the left */
+  /* A thin scrollbar with its own lane: macOS overlay scrollbars drew on top of the cards and bubbles. A styled WebKit scrollbar always takes layout space, so it never covers content. */
+  .app *::-webkit-scrollbar { width: 8px; height: 8px; }
+  .app *::-webkit-scrollbar-track { background: transparent; }
+  .app *::-webkit-scrollbar-thumb { background: var(--border-primary); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+  .app *::-webkit-scrollbar-thumb:hover { background-color: var(--border-strong); }
+  @supports not selector(::-webkit-scrollbar) { .app .log, .app .clist { scrollbar-width: thin; } }
   .sys { display: flex; align-items: center; gap: 6px; color: var(--text-subtle); justify-content: center; text-align: center; }
   .sent { align-self: flex-end; }
   .cmsg { display: flex; gap: 8px; align-items: flex-start; }
+  .cmsg .ts-chat-bubble__row { max-width: calc(100% - 44px); }   /* the reply button sits just outside the bubble (36px + 6px gap), so a long message stops short of the edge and the button always has room on hover */
   .cm2 { flex-direction: column; gap: 4px; } .cmh { display: flex; align-items: center; gap: 6px; color: var(--text-primary); }
   .avbtn { all: unset; cursor: pointer; border-radius: 50%; flex: none; margin-top: 2px; }
   .avbtn:focus-visible { box-shadow: var(--focus-ring); }
@@ -926,24 +933,25 @@ function Snap({ who, label, thumb, src, face }) {
 }
 const Verdict = ({ ok }) => <Chip color={ok ? 'green' : 'red'} shape="squared">{ok ? 'Matched' : 'Mismatch'}</Chip>;
 const hl = (found, reg) => found.split(' ').flatMap((w, i) => [i ? ' ' : '', reg.split(' ').includes(w) ? w : <mark key={i} className="idv-hl">{w}</mark>]);
-function IdPanel({ c, fixed }) {
-  const P = PROFILE[c.who] || PROFILE.C15812; const bad = c.fail?.id === 'id' && !fixed;
+function IdPanel({ c, fixed, withFace }) {
+  const P = PROFILE[c.who] || PROFILE.C15812; const bad = c.fail?.id === 'id' && !fixed; const faceBad = c.fail?.part === 'face' && !fixed;
   const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
   return (<div className="idv">
     <div className="idv-r"><div className="idv-th"><SnapSet who={c.who} title="Photo ID" items={[{ label: 'Photo ID (Front)', src: `${M}id-${c.id}.jpg` }, { label: 'Photo ID (Back)', src: `${M}id-back.jpg` }]} /></div><Verdict ok /></div>
+    {withFace && <div className="idv-r"><div className="idv-th"><SnapSet who={c.who} face title="Face comparison" items={[{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', thumb: `${M}av-${c.id}.jpg`, src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }]} /></div><Verdict ok={!faceBad} /></div>}{/* the face comparison is part of the ID check */}
     {fields.map(([l, v]) => { const mis = bad && l === 'Name' && P.idName;
       return (<div key={l} className="idv-f"><div className="idv-fh"><span className="l2">{l}</span><Verdict ok={!mis} /></div>
         <span className="p2 idv-v">{mis ? hl(P.idName, P.name) : v}</span>{mis && <span className="p2 idv-v">{P.name}</span>}</div>); })}
   </div>);
 }
 function FacePanel({ c, fixed }) {
-  const bad = c.fail?.id === 'face' && !fixed;
+  const bad = c.fail?.part === 'face' && !fixed;
   return (<div className="idv"><div className="idv-r"><div className="idv-th"><SnapSet who={c.who} face title="Face comparison" items={[{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', thumb: `${M}av-${c.id}.jpg`, src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }]} /></div><Verdict ok={!bad} /></div></div>);
 }
-/* The five onboarding checks as rows. Each one opens to the capture it was judged on. One open at a time. */
+/* The check-in's two checks as rows (ID with its face comparison, and Room). Each one opens to the capture it was judged on. One open at a time. */
 function CheckRows({ c, rows, fixed }) {
   const [open, setOpen] = useState(() => (rows.find(r => !r.ok) || {}).id ?? null);   // the check that failed opens; when all pass, the rows stay closed and open on demand
-  const cap = { id: <IdPanel c={c} fixed={fixed} />, face: <FacePanel c={c} fixed={fixed} />,
+  const cap = { id: <IdPanel c={c} fixed={fixed} withFace />,
     env: <Pano who={c.who} extra={c.fail?.id === 'env' && !fixed} /> };
   const inner = r => <><span className={'ic ' + (r.ok ? 'ok' : 'bad')}><Icon name={r.ok ? 'check' : 'xmark-regular'} size={12} /></span>
       <span className="tx"><span className="l2 l">{r.l}</span><span className={'p3 v' + (r.ok ? '' : ' badv')}>{r.v}</span></span></>;
@@ -954,15 +962,15 @@ function CheckRows({ c, rows, fixed }) {
     {open === r.id && cap[r.id] && <div className="ckb">{cap[r.id]}</div>}</div>))}</div>);
 }
 const ONB = [
-  { who: 'C15812', time: '9:00 AM', at: 540, appear: 2, wait0: 0, fail: { id: 'face', v: '62% match · needs 75%' }, id: 'smile', live: 'live-smile-dim' },
+  { who: 'C15812', time: '9:00 AM', at: 540, appear: 2, wait0: 0, fail: { id: 'id', part: 'face', v: 'Face 62% match · needs 75%' }, id: 'smile', live: 'live-smile-dim' },
   { who: 'C15806', time: '9:00 AM', at: 540.1, appear: 5, wait0: 0, fail: null, id: 'desk', live: 'live-desk' },
   { who: 'C15824', time: '9:01 AM', at: 541, appear: 8, wait0: 0, fail: { id: 'id', v: 'Name mismatch' }, id: 'two2', live: 'live-two2' },
   { who: 'C15810', time: '9:01 AM', at: 541.1, appear: 11, wait0: 0, fail: null, id: 'phone3', live: 'live-phone3' },
   { who: 'C15821', time: '9:02 AM', at: 542, appear: 15, wait0: 0, fail: null, id: 'table', live: 'live-table' },
   { who: 'C15819', time: '9:02 AM', at: 542.1, appear: 19, wait0: 0, fail: { id: 'env', v: 'Room scan incomplete' }, id: 'two1', live: 'live-two1' },
 ];
-const LBL = { id: 'ID', face: 'Face', env: 'Room' };   // camera and screen share are not part of check-in approval
-const OKV = { id: 'Matches registration', face: '88% match', env: 'Clear' };
+const LBL = { id: 'ID', env: 'Room' };   // two checks: ID (document and face comparison together) and Room. Camera and screen share are not part of check-in approval
+const OKV = { id: 'Matches registration', env: 'Clear' };
 /* Check-in cards (V5). The decision lives in the candidate's detailed view (Onboarding Checks + the dock: Approve with partial approval and a comment,
    Redo, Reject), so the chat card only says where things stand and links there.
    Proctor approves: "Check-in waiting for you" until decided. Alvy handles: a read-only record, "Approved by Alvy" or "Alvy asked for a redo". */
@@ -977,8 +985,7 @@ function Onboard({ c, id, age }) {
   const rows = Object.keys(LBL).map(k => (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
   const body = <CheckRows c={c} rows={rows} fixed={fixed} />;
   const modal = dlg && <OnbDecide kind={dlg} c={c} o={onbState(ctx, c, ONB.indexOf(c))} onClose={() => setDlg(null)} />;
-  const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in View checks */
-  const link = { label: 'View checks', who: c.who, view: 'onb' };
+  const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in the rows below */
   const redoNames = pick.map(k => REDO_LBL[k]).join(' and ');
   const undo = () => { setSt('open'); setAppr([]); };
   const decided = st === 'ok' ? { text: 'Approved by you', tone: 'ok', undo }
@@ -986,12 +993,12 @@ function Onboard({ c, id, age }) {
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
   const part = appr.length && st !== 'ok' ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
   /* Alvy handles: a record of what Alvy did, with the one action that overrides it: Approve when Alvy asked for a redo, Ask for a redo when Alvy approved */
-  if (byAlvy) return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: true,
+  if (byAlvy) return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', body, passive: true,
     ask: 'Check-in', reason: part || result,
     overrides: decided ? [] : fail ? [{ value: 'approve', label: 'Approve' }] : [{ value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,
     done: decided ? (st === 'ok' ? { ...decided, effect: `Overrides Alvy's redo request. ${c.who} continues to the exam.` } : decided)
       : fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' } }} /></>;   /* the footer says what Alvy did; the override sits under it */
-  return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: !fail,
+  return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', body, passive: !fail,
     ask: 'Check-in', reason: part || result,
     choices: st === 'sent' ? [] : [{ value: 'approve', label: 'Approve' }, { value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,   // was Acknowledge on the V4 card
     done: st === 'sent' ? null : decided,
@@ -1347,7 +1354,7 @@ const SAY = {
   accommodation: { yes: '15 minutes have been added to your exam. You now have 37 minutes left.', no: 'Your request for extra time was declined. Please contact the exam organiser after the exam to set up an accommodation.' },
   suspension: { warned: 'This is a formal warning. Further violations of the exam rules may end your exam.', assisted: 'A reminder: please follow the exam rules. Keep your room clear and stay on the exam tab.', suspended: 'Your exam has been suspended because of repeated violations of the exam rules.', declined: 'You can continue your exam. Please follow the exam rules; further violations may end it.' },
 };
-const REDO_LBL = { id: 'ID', face: 'face', env: 'room scan' };
+const REDO_LBL = { id: 'ID', env: 'room scan' };
 const redoMsgs = (items, store) => items.filter(it => it.uc === 'onboarding' && store[it.id + '.at'] > 0).flatMap(it => {
   const ks = store[it.id + '.pick'] || []; const names = ks.map(k => REDO_LBL[k]).join(' and ');
   const out = [{ src: it.id, who: it.who, t: store[it.id + '.at'], kind: 'alvymsg', label: 'On your decision', text: `Please redo your ${names} check. Follow the on-screen steps and we'll review it again.` }];
@@ -1632,7 +1639,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build ba</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bb</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1670,7 +1677,7 @@ function OnbPane({ who }) {
   const c = i >= 0 ? ONB[i] : { who, id: FACE[who] || 'desk', live: 'live-' + (FACE[who] || 'desk'), fail: null, time: '9:00 AM', appear: 0 };
   const o = i >= 0 ? onbState(ctx, c, i) : { fixed: false, st: 'alvy', failed: false, byAlvy: true, waiting: false, done: true, appr: [] };   // checked in before the session: Alvy approved it
   const { fixed, st, failed, byAlvy } = o;
-  const P = PROFILE[who] || { ...PROFILE.C15812, name: `Candidate ${who}` }; const idBad = c.fail?.id === 'id' && !fixed, faceBad = c.fail?.id === 'face' && !fixed, envBad = c.fail?.id === 'env' && !fixed;
+  const P = PROFILE[who] || { ...PROFILE.C15812, name: `Candidate ${who}` }; const idBad = c.fail?.id === 'id' && !fixed, faceBad = c.fail?.part === 'face' && !fixed, envBad = c.fail?.id === 'env' && !fixed;
   const fields = [['Name', P.name], ['Date of Birth', P.dob], ['Gender', P.gender], ['Address', P.addr], ['Document Number', P.doc], ['Issue Date', P.issue], ['Expiry Date', P.exp]];
   const step = o.done
     ? <div className="ostep"><i className="ok" /><span className="l1">Onboarding Complete · {c.time}</span><span className="p3 by">By {st === 'ok' ? <>you</> : <>Alvy</>}</span></div>
