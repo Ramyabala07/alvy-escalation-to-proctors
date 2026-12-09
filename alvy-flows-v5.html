@@ -208,6 +208,8 @@
   /* a card waiting its turn is one line */
   .crow2 { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-family: inherit; transition: background var(--duration-fast) var(--ease-out); }
   .crow2:hover { background: var(--bg-muted); }
+  /* Toasts: Tessera's bottom-left default. The side inset clears the left strip, its open pane and the prototype-controls button (set from the app as --proto-toast-x); 32px from the bottom as in the component spec. */
+  .ts-toaster.ts-toaster--left { --ts-toaster-x: var(--proto-toast-x, 72px); --ts-toaster-y: 32px; }
   .mfdot { position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--error-strong); pointer-events: none; }   /* a filter is applied */
   .qtext { margin: 0; padding: 0 12px 10px; color: var(--text-primary); }   /* the candidate's words, in quotes, nothing around them */
   .swtabs { background: var(--bg-surface); border-top: 1px solid var(--border-subtle); padding: 8px 12px; flex: none; } .swtabs [role="tablist"] { display: flex; width: 100%; } .swtabs [role="tab"] { flex: 1; justify-content: center; }
@@ -1546,12 +1548,11 @@ function StreamPane({ items }) {
                 </MenuGroup></React.Fragment>)}
               </Menu>{Object.keys(fv).length > 0 && <span className="mfdot" aria-hidden="true" />}</span>
             </div>}
-            {Object.keys(fv).length > 0 && <div className="fstrip"><FilterStrip filters={FILTERS} value={fv} onValueChange={setFv} /></div>}
             <div className="lwrap"><div className="log v3log glog" ref={gRef}>
               {gMain.map((x, i) => { const f = TM ? tFoot(x) : null; const pv = gMain[i - 1]; const joined = TM && x.m && x.m.tid && pv && ((pv.it && pv.it.id === x.m.tid) || (pv.m && pv.m.tid === x.m.tid)); const tl = TM && x.m && x.m.tid && tMembers[x.m.tid];   // your thread reply sits in the stream; the link is the thread above it, so no extra "View thread" line
                 return <div key={x.it ? x.it.id : x.c ? x.c.id : (x.a ? 'a' : 's') + i} className={'sx' + (x.m ? ' sent' : '') + (f ? ' troot' : '') + (tl ? ' tsx' : '') + (joined ? ' tjoin' : '')}>{gRow(x, i)}{f}</div>; })}
               {gList.length === 0 && BC && <div className="empty"><span className="ok"><Icon name="circle-check" size={24} /></span><span className="l1" style={{ color: 'var(--text-primary)' }}>Nothing needs you</span><span className="p3">Escalations from Alvy appear here.</span></div>}
-              {gList.length === 0 && !BC && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>{Object.keys(fv).length ? 'Nothing matches these filters' : anyF ? 'Nothing here yet' : 'No activity yet'}</span><span className="p3">{anyF || Object.keys(fv).length ? 'Clear a filter to see everything.' : 'Candidate messages and escalations appear here.'}</span></div>}
+              {gList.length === 0 && !BC && <div className="empty"><span className="l1" style={{ color: 'var(--text-primary)' }}>{Object.keys(fv).length ? 'Nothing matches these filters' : anyF ? 'Nothing here yet' : 'No activity yet'}</span><span className="p3">{anyF || Object.keys(fv).length ? 'Untick a filter in the menu to see everything.' : 'Candidate messages and escalations appear here.'}</span></div>}
             </div><NewPill n={nG} go={goG} /></div>
             {!BC && typingNames.length > 0 && <div className="typing"><ChatTypingIndicator names={typingNames} /></div>}
           </> : <>
@@ -1648,7 +1649,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bd</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build be</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1724,7 +1725,9 @@ function OnbDecide({ kind, c, o, onClose }) {
       const all = [...new Set([...o.appr, ...parts])]; const full = APPR.every(a => all.includes(a[0]) || cb(a[0]) === 'alvy');   // under Alvy handles, a check that passed is already cleared by Alvy
       put(full ? { st: 'ok', appr: all, dt: now } : { appr: all });
       const names = parts.map(k => APPR.find(a => a[0] === k)[1]).join(' and ');
-      toast.success(full ? `${c.who}'s check-in approved` : `${names} approved`, { description: full ? `${c.who} continues to the exam.` : 'The rest of the check-in is still waiting for you.' });
+      const waitingFor = APPR.filter(a => !all.includes(a[0]) && cb(a[0]) !== 'alvy').map(a => a[1]).join(' and ');
+      toast.success(full ? `${c.who}'s check-in approved` : `${names} approved`, { description: full ? `${c.who} continues to the exam.` : `${waitingFor} still waiting for you.`,
+        action: { label: 'Undo', onClick: () => put(full ? { st: 'open', appr: o.appr } : { appr: o.appr }) } });   /* a toast is never the only way to undo: the card has Undo too */
       onClose(); } }}>
     <div className="odec"><span className="l2">What are you approving?</span>
       {APPR.map(([k, l]) => <Checkbox key={k} label={l} description={cb(k) === 'you' ? 'Approved by you' : cb(k) === 'alvy' ? 'Approved by Alvy' : k === 'id' ? 'Document and face comparison' : 'Room scan'}
@@ -1734,13 +1737,13 @@ function OnbDecide({ kind, c, o, onClose }) {
   if (kind === 'redo') return <Modal open onOpenChange={v => !v && onClose()} title={`Ask ${c.who} to redo`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
     primaryAction={{ label: redo.length ? `Ask for ${redo.length} redo${redo.length > 1 ? 's' : ''}` : 'Ask for a redo', disabled: !redo.length, onClick: () => {
-      put({ st: 'sent', at: now, pick: redo }); toast.info(`Redo sent to ${c.who}`, { description: 'Alvy walks them through it and brings it back to you.' }); onClose(); } }}>
+      put({ st: 'sent', at: now, pick: redo }); toast.info(`Redo sent to ${c.who}`, { description: 'It comes back to you once they have redone it.', action: { label: 'Undo', onClick: () => put({ st: 'open' }) } }); onClose(); } }}>
     <div className="odec"><span className="l2">Which checks?</span>
       {Object.keys(LBL).map(k => <Checkbox key={k} label={LBL[k]} description={o.appr.includes(k) ? 'Approved by you' : c.fail && c.fail.id === k && !o.fixed ? c.fail.v : 'Passed'}
         checked={redo.includes(k)} disabled={o.appr.includes(k)} onCheckedChange={on => setRedo(p => on ? [...p, k] : p.filter(x => x !== k))} />)}</div></Modal>;
   return <Modal open onOpenChange={v => !v && onClose()} role="alertdialog" title={`Reject ${c.who}'s check-in?`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
-    primaryAction={{ label: 'Reject check-in', destructive: true, onClick: () => { put({ st: 'rej', dt: now }); toast.info(`${c.who}'s check-in rejected`, { description: `${c.who} can't start the exam. Undo from the card in the chat.` }); onClose(); } }}>
+    primaryAction={{ label: 'Reject check-in', destructive: true, onClick: () => { put({ st: 'rej', dt: now }); toast.info(`${c.who}'s check-in rejected`, { description: `${c.who} can't start the exam.`, action: { label: 'Undo', onClick: () => put({ st: 'open' }) } }); onClose(); } }}>
     <p className="p2">{c.who} won't be able to start the exam. You can undo this from the check-in card in the chat.</p></Modal>;
 }
 /* Onboard (Figma 1051:81626): everyone in onboarding, longest wait first. A row opens that candidate's detailed view on Onboarding Checks. */
@@ -1911,6 +1914,8 @@ function App() {
   const unreadMsgs = on.chat ? items.filter(it => it.msg && it.appear <= now && it.appear > (readAt[it.who] ?? -1)).length : 0;
   const [theme, setTheme] = useState(() => new URLSearchParams(location.search).get('theme') || document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  /* Toasts sit bottom-left (Tessera's default), 32px from the bottom and clear of the left strip, its open pane and the prototype-controls button */
+  useEffect(() => { const r = document.documentElement.style; r.setProperty('--proto-toast-x', `${(focus ? (left ? 52 + 300 : 52) : 0) + 72}px`); }, [focus, left]);
   return (<Ctx.Provider value={{ openFocus, focus, plan, sla, acts, now, sim, speed, store, setStore, pend, setPend, readAt, ui, variant, nav, gtab, setGtab, onb, cand, setCand, chatFrom, setChatFrom, layout: layout === 'threads' || layout === 'broadcast' ? 'global' : layout, pane, setPane, gPick, threads: layout === 'threads', bcast: layout === 'broadcast', chatOn: !!on.chat }}>
     <main className="app">
       <RtPageHeader timer={<RtTimer type="live" seconds={Math.max(0, Math.floor(clockSec(sim) - 9 * 3600))} format="hh:mm:ss" liveLabel="Live" />} title={focus ? `Detailed view for ${focus}${PROFILE[focus] ? ` · ${PROFILE[focus].name}` : ''}` : 'Python Developer assessment · Live proctoring'}
@@ -1936,7 +1941,7 @@ function App() {
       </div>
       {ctlOpen ? <ProtoControls chatSwitch={chatSwitch} setChatSwitch={setChatSwitch} sla={sla} setSla={setSla} acts={acts} setActs={setActs} onb={onb} setOnb={setOnb} theme={theme} setTheme={setTheme} onClose={() => setCtlOpen(false)} />
         : <FloatFab onOpen={() => setCtlOpen(true)} inset={focus ? (left ? 52 + 300 + 12 : 52 + 12) : 16} />}
-      <Toaster placement="top-center" />
+      <Toaster placement="bottom-left" />
     </main>
   </Ctx.Provider>);
 }
