@@ -586,7 +586,7 @@ const Urg = ({ u, t }) => {
   const sla = slaOn && u.sla ? u.sla : null; const left = sla ? Math.max(0, sla - u.s) : null;
   const ms = x => mmss(Math.floor(x));   // live: requests tick every second, with an SLA down to zero, without one up from the request
   const hot = sla ? left < 30 : u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300);
-  const label = sla ? (left > 0 ? `Time left to respond (${sla / 60}-min SLA)` : `Past the ${sla / 60}-min SLA. The request stays open until you decide.`) : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
+  const label = sla ? (left > 0 ? `Time left to respond (${sla / 60}-min SLA)` : `Past the ${sla / 60}-min SLA. Alvy takes the action.`) : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
   const mins = s => s < 60 ? '<1 min' : `${Math.floor(s / 60)} min`;
   const text = sla ? (left > 0 ? `${ms(left)} left` : `Overdue ${ms(u.s - sla)}`) : u.mode === 'left' ? `Closes in ${mins(u.s)}` : `Waiting ${ms(u.s)}`;   // says what it counts
   return (<Tip label={label}><span className="urg p3" tabIndex={0} data-hot={hot}><Icon name="clock" size={12} />{text}</span></Tip>);
@@ -642,8 +642,8 @@ function CardA({ s, onCollapse, startOpen }) {
     {s.quote && <p className="p2 qtext">{`“${s.quote.text}”`}</p>}
     {s.progress != null && !done && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
     {cx.sla === 'on' && s.urgency?.sla && !done && <p className={'p3 slanote' + (s.urgency.s >= s.urgency.sla ? ' over' : '')}>{s.urgency.s < s.urgency.sla
-      ? `Respond within ${s.urgency.sla / 60} min of the request. After that it's marked overdue and stays here until you decide.`
-      : `Overdue. This request stays here until you decide.`}</p>}{/* With SLA: why the countdown is there and what happens when it runs out (no-response rule: the request stays open) */}
+      ? `Respond within ${s.urgency.sla / 60} min of the request. After that Alvy applies the SOP and acts for you. You can still override it.`
+      : `Time's up. Alvy is acting on this request.`}</p>}{/* With SLA: why the countdown is there and what happens when it runs out: Alvy takes the action */}
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
     {s.link && (!done || open || s.onb) && <div className="dlink">{s.link.who ? <TextLink as="button" size="sm" onClick={() => cx.openFocus(s.link.who, s.link.view)} trailingIcon={<Icon name="chevron-right" />}>{s.link.label}</TextLink> : <TextLink size="sm" href={s.link.href} target="_blank" rel="noopener noreferrer" trailingIcon={<Icon name="chevron-right" />}>{s.link.label}</TextLink>}</div>}
     {(!done || open) && (s.body || <Evidence s={s} />)}
@@ -764,15 +764,17 @@ const ORD = ['1st', '2nd', '3rd', '4th'];
 const ACT_ICON = { yes: 'circle-check', ok: 'circle-check', ov: 'circle-check', no: 'xmark-regular', decline: 'xmark-regular', dismiss: 'xmark-regular', redo: 'arrow-rotate-left', ack: 'check', assist: 'message', warn: 'exclamation', suspend: 'ban' };
 const ACT_TONE = { yes: 'ok', ok: 'ok', ov: 'ok', suspend: 'bad' };
 const DETAIL_URL = 'https://www.figma.com/design/e5HcOvybV07f8qIoZLgzU1/V8-%7C-Monitoring-Dashboard?node-id=4871-27132&t=1Sisk3aVnI8R4gFK-1';   // the detailed view, where the full review happens
-const ACTIONS = { suspension: [{ value: 'suspend', label: 'Suspend exam' }, { value: 'decline', label: 'Decline' }] };   /* candidate request cards take Approve / Decline; a suspension request says what it does */
+const ACTIONS = { suspension: [{ value: 'assist', label: 'Assist' }, { value: 'warn', label: 'Warn' }, { value: 'suspend', label: 'Suspend exam' }, { value: 'decline', label: 'Decline' }] };   /* a suspension request: the softer steps first (Assist, Warn), then Suspend exam, then Decline */   /* candidate request cards take Approve / Decline; a suspension request says what it does */
 /* Planned: skipping an onboarding check needs the proctor's approval. */
 function Skip({ id, age }) {
   const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, 'C15820', 'open', st === 'open');
+  useEffect(() => { if (slaOn && st === 'open' && age >= SLA) { setSt('sla'); setDt(now); } }, [slaOn, age, st]);   // With SLA: when the time is up Alvy takes the action itself
   return <View s={{ who: 'C15820', time: '11:16 AM', req: true, icon: 'user-tag', quote: { author: 'C15820', text: 'My room is too small for a 360° scan. Can I skip it?' }, ask: 'Skip room scan', reason: 'Onboarding check',
     urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: slaOn && st === 'open' ? 1 - age / SLA : null,
     choices: [{ value: 'yes', label: 'Approve' }, { value: 'no', label: 'Decline' }], onChoose: x => { setSt(x); setDt(now); },
-    done: st === 'yes' ? { text: 'Skip approved by you', effect: 'C15820 continues without the room scan.', tone: 'ok', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined by you', effect: 'C15820 is asked to do the room scan.', undo: () => setSt('open') } : null }} />;
+    overrides: st === 'sla' ? [{ value: 'yes', label: 'Approve' }] : [],
+    done: st === 'sla' ? { text: 'Declined by Alvy', effect: `No decision within ${SLA / 60} min, so Alvy declined the skip. C15820 is asked to do the room scan.`, auto: true } : st === 'yes' ? { text: 'Skip approved by you', effect: 'C15820 continues without the room scan.', tone: 'ok', undo: () => setSt('open') } : st === 'no' ? { text: 'Declined by you', effect: 'C15820 is asked to do the room scan.', undo: () => setSt('open') } : null }} />;
 }
 /* Planned: Alvy decides on its own, waits a set time for an override, then acts. */
 const AUTO_T = 15;
@@ -807,13 +809,13 @@ function Suspension({ k, id, age }) {
         images={items ? items.slice(-2).map(it => ({ src: it.still, alt: it.alt, onOpen: () => setClipIt(it) })) : [{ src: `${M}id-two2.jpg`, alt: 'ID on file' }, { src: `${M}live-table.jpg`, alt: 'Live capture now' }]}>{d.story}</ChatAlert>
       <RtActivityTimeline className="tc-tl" aria-label={`${d.label} history for ${d.who}`}>{d.times.map((tm, i) => <RtActivityTimelineItem key={i} state={i === d.times.length - 1 ? 'error' : 'warning'}>
         <span className="tc-tli"><span className="l2">{`${d.label} · ${ORD[i]}`}</span><span className="p3 muted">{`${d.vals[i]} · ${tm}`}</span></span></RtActivityTimelineItem>)}</RtActivityTimeline>
-      <TPoll s={SELF} chosen={st === 'suspended' ? 'suspend' : st === 'declined' ? 'decline' : null}>{`SOP limit reached. Suspend ${d.who}?`}</TPoll>
+      <TPoll s={SELF} chosen={({ suspended: 'suspend', declined: 'decline', warned: 'warn', assisted: 'assist' })[st] || null}>{`SOP limit reached. Assist, warn or suspend ${d.who}?`}</TPoll>
       {clipIt && <TModal title={`${clipIt.label} · ${clipIt.time}`} onClose={() => setClipIt(null)}><Clip it={clipIt} /></TModal>}
     </>,
     choices: ACTIONS.suspension,
     onChoose: c => { setSt({ suspend: 'suspended', decline: 'declined', warn: 'warned', assist: 'assisted' }[c]); setDt(now); },
     done: st === 'suspended' ? { text: 'Suspended by you', effect: `${d.who}'s exam has ended.`, tone: 'bad', chat: d.who } : st === 'declined' ? { text: 'Declined by you', effect: `${d.who} continues. Alvy keeps monitoring.`, undo: () => setSt('open'), chat: d.who }
-      : st === 'warned' ? { text: 'Warning sent by you', effect: `Alvy sent ${d.who} a formal warning. The exam continues.`, chat: d.who } : st === 'assisted' ? { text: 'Assist sent by you', effect: `Alvy sent ${d.who} an assist message. The exam continues.`, chat: d.who } : null,
+      : st === 'warned' ? { text: 'Warning sent by you', effect: `Alvy sent ${d.who} a formal warning. The exam continues.`, undo: () => setSt('open'), chat: d.who } : st === 'assisted' ? { text: 'Assist sent by you', effect: `Alvy sent ${d.who} an assist message. The exam continues.`, undo: () => setSt('open'), chat: d.who } : null,
   }} />;
 }
 
@@ -828,9 +830,9 @@ const INC = {
          { id: 'b', delay: 120, icon: 'arrow-up-right', label: 'Window focus lost', v: 'Alvy assisted', time: '9:42', still: `${M}scr-2.jpg` }] },
   closing: { who: 'C15828', n: 1, time: '9:03 AM', at: 543.5,
     ev: [{ id: 'a', delay: 0, icon: 'eye-closed-regular', label: 'Face not visible', v: 'Alvy assisted', time: '9:03', still: `${M}inc-book.jpg`, clip: `${M}inc-book.webp` }] },
-  review: { who: 'C15822', n: 1, time: '10:47 AM', at: 647, story: 'Speech detected at 10:44 and a tab switch at 10:46. Alvy assisted both times.',
-    ev: [{ id: 'a', delay: 0, icon: 'microphone', label: 'Speech detected', v: 'Alvy assisted', time: '10:44', still: `${M}inc-single.jpg`, clip: `${M}inc-single.webp` },
-         { id: 'b', delay: 0, icon: 'arrow-up-right', label: 'Window focus lost', v: 'Alvy assisted', time: '10:46', still: `${M}scr-2.jpg` }] },
+  review: { who: 'C15822', n: 1, time: '10:47 AM', at: 647, story: "Speech detected at 10:44 and a tab switch at 10:46. Alvy wasn't sure these break the rules, so it took no action and passed them to you.",
+    ev: [{ id: 'a', delay: 0, icon: 'microphone', label: 'Speech detected', v: 'No action · Alvy unsure', time: '10:44', still: `${M}inc-single.jpg`, clip: `${M}inc-single.webp` },
+         { id: 'b', delay: 0, icon: 'arrow-up-right', label: 'Window focus lost', v: 'No action · Alvy unsure', time: '10:46', still: `${M}scr-2.jpg` }] },
 };
 /* Incidents are Alvy's: it assists and warns on its own, so an incident never waits in Escalations. It lives in the candidate's 1:1 chat as a one-line entry; opening it shows the evidence, and the proctor can dismiss an event (or the whole incident) as a false detection, now or later. Anything not dismissed counts as acknowledged. */
 function Incident({ k, id, age, review }) {
@@ -956,8 +958,8 @@ function FacePanel({ c, fixed }) {
   return (<div className="idv"><div className="idv-r"><div className="idv-th"><SnapSet who={c.who} face title="Face comparison" items={[{ label: 'Face Capture from ID', src: `${M}idface-${c.id}.jpg` }, { label: 'Live Face Capture', thumb: `${M}av-${c.id}.jpg`, src: `${M}${fixed ? c.live.replace('-dim', '') : c.live}.jpg` }]} /></div><Verdict ok={!bad} /></div></div>);
 }
 /* The check-in's two checks as rows (ID with its face comparison, and Room). Each one opens to the capture it was judged on. One open at a time. */
-function CheckRows({ c, rows, fixed }) {
-  const [open, setOpen] = useState(() => (rows.find(r => !r.ok) || {}).id ?? null);   // the check that failed opens; when all pass, the rows stay closed and open on demand
+function CheckRows({ c, rows, fixed, closed }) {
+  const [open, setOpen] = useState(() => closed ? null : (rows.find(r => !r.ok) || {}).id ?? null);   // the check that failed opens; when all pass, the rows stay closed and open on demand. closed: Alvy handles it, so the card stays short and the override sits in view; open a row to see its evidence
   const cap = { id: <IdPanel c={c} fixed={fixed} withFace />,
     env: <Pano who={c.who} extra={c.fail?.id === 'env' && !fixed} /> };
   const inner = r => <><span className={'ic ' + (r.ok ? 'ok' : 'bad')}><Icon name={r.ok ? 'check' : 'xmark-regular'} size={12} /></span>
@@ -993,7 +995,7 @@ function Onboard({ c, id, age }) {
   /* the three checks from the V4 card: ID, Face, Room. Each row opens to the capture it was judged on */
   const rows = Object.keys(LBL).map(k => appr.includes(k) ? { id: k, ok: true, l: LBL[k], v: 'Approved by you' }   /* approved one check at a time: its row says so, the others still wait */
     : (c.fail && c.fail.id === k && !fixed) ? { id: k, ok: false, l: LBL[k], v: c.fail.v } : { id: k, ok: true, l: LBL[k], v: c.fail && c.fail.id === k ? 'Redone · passes' : OKV[k] });
-  const body = <CheckRows c={c} rows={rows} fixed={fixed} />;
+  const body = <CheckRows c={c} rows={rows} fixed={fixed} closed={byAlvy} />;
   const modal = dlg && <OnbDecide kind={dlg} c={c} o={onbState(ctx, c, ONB.indexOf(c))} onClose={() => setDlg(null)} />;
   const result = fail ? `${LBL[fail.id]} check failed` : fixed ? `${pick.map(k => LBL[k]).join(', ')} check redone` : 'All checks passed';   /* which check, nothing more: the details are in the rows below */
   const redoNames = pick.map(k => REDO_LBL[k]).join(' and ');
@@ -1027,6 +1029,7 @@ const REQ = {
 function Request({ k, id, age }) {
   const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, d.who, 'open', st === 'open');
+  useEffect(() => { if (slaOn && st === 'open' && age >= SLA) { setSt('sla'); setDt(now); } }, [slaOn, age, st]);   // With SLA: when the time is up Alvy takes the action itself
   return <View s={{
     who: d.who, time: d.time, req: true, icon: ({ break: 'pause', pause: 'wifi-poor', accommodation: 'clock-three' })[k], quote: { author: d.who, text: d.text }, ask: d.ask, reason: d.reason,
     urgency: st === 'open' ? { mode: 'wait', s: age, sla: SLA } : null, progress: slaOn && st === 'open' ? 1 - age / SLA : null, summary: d.summary,
@@ -1034,7 +1037,8 @@ function Request({ k, id, age }) {
     tess: (SELF) => <TPoll s={SELF} chosen={st === 'open' ? null : st} reply={{ author: d.who, text: d.text }}>
       <span className="tc-q"><strong>{d.ask}</strong>{` · ${d.reason}`}</span><span className="tc-q">{d.kv.map(([a, b]) => `${a}: ${b}`).join(' · ')}</span></TPoll>,
     choices: [{ value: 'yes', label: 'Approve', kind: d.reason === 'Outside SOP' ? undefined : 'primary' }, { value: 'no', label: 'Decline' }], onChoose: x => { setSt(x); setDt(now); },   // outside the SOP the policy already said no, so neither answer is pushed
-    done: st === 'yes' ? { text: 'Approved by you', effect: d.fx, tone: 'ok', undo: () => setSt('open'), chat: d.who } : st === 'no' ? { text: 'Declined by you', effect: `${d.who} can continue the exam.`, undo: () => setSt('open'), chat: d.who } : null,
+    overrides: st === 'sla' ? [{ value: 'yes', label: 'Approve' }] : [],   // Alvy declined at the SLA; the proctor can still override
+    done: st === 'sla' ? { text: 'Declined by Alvy', effect: `No decision within ${SLA / 60} min, so Alvy applied the SOP and declined. ${d.who} continues the exam.`, auto: true, chat: d.who } : st === 'yes' ? { text: 'Approved by you', effect: d.fx, tone: 'ok', undo: () => setSt('open'), chat: d.who } : st === 'no' ? { text: 'Declined by you', effect: `${d.who} can continue the exam.`, undo: () => setSt('open'), chat: d.who } : null,
   }} />;
 }
 function NotSent({ id }) {
@@ -1635,7 +1639,7 @@ function ProtoControls({ chatSwitch, setChatSwitch, sla, setSla, acts, setActs, 
       <Tabs variant="primary" value={chatSwitch} onValueChange={setChatSwitch}><TabList aria-label="How to switch between the global chat and candidate chats"><Tab value="icons">Icons</Tab><Tab value="tabs">Two tabs</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Request timer</span>
       <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Timer on candidate requests"><Tab value="none">Off</Tab><Tab value="wait">Waiting time</Tab><Tab value="on">With SLA</Tab></TabList></Tabs>
-      <span className="p3 muted">Off: requests show when they came in. Waiting time counts up from the request. No SLA is defined yet; With SLA uses 2 minutes as a placeholder.</span></div>
+      <span className="p3 muted">Off: requests show when they came in. Waiting time counts up from the request. No SLA is defined yet; With SLA uses 2 minutes as a placeholder, and when it runs out Alvy takes the action.</span></div>
       <div className="ctl-field"><span className="l2">Activity lines in chat</span>
       <Tabs variant="primary" value={acts} onValueChange={setActs}><TabList aria-label="Show detections and Alvy's actions as lines in the chat"><Tab value="off">Hidden</Tab><Tab value="on">Shown</Tab></TabList></Tabs>
       <span className="p3 muted">Hidden: the chat shows only cards, incidents and messages from Alvy, candidates and you. Shown adds a line for each detection, incident and Alvy action.</span></div>
@@ -1649,7 +1653,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build be</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bf</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1732,8 +1736,7 @@ function OnbDecide({ kind, c, o, onClose }) {
     <div className="odec"><span className="l2">What are you approving?</span>
       {APPR.map(([k, l]) => <Checkbox key={k} label={l} description={cb(k) === 'you' ? 'Approved by you' : cb(k) === 'alvy' ? 'Approved by Alvy' : k === 'id' ? 'Document and face comparison' : 'Room scan'}
         checked={!!cb(k) || parts.includes(k)} disabled={!!cb(k)} onCheckedChange={on => setParts(p => on ? [...p, k] : p.filter(x => x !== k))} />)}
-      {o.failed && parts.includes(c.fail.id) && <p className="p3 warn"><Icon name="circle-exclamation" size={12} /> {c.fail.v}. Approving accepts the mismatch.</p>}
-      <TextArea label="Comment (optional)" helperText="Comments will not be visible to the candidate." rows={4} /></div></Modal>;
+      {o.failed && parts.includes(c.fail.id) && <p className="p3 warn"><Icon name="circle-exclamation" size={12} /> {c.fail.v}. Approving accepts the mismatch.</p>}</div></Modal>;
   if (kind === 'redo') return <Modal open onOpenChange={v => !v && onClose()} title={`Ask ${c.who} to redo`}
     secondaryAction={{ label: 'Cancel', onClick: onClose }}
     primaryAction={{ label: redo.length ? `Ask for ${redo.length} redo${redo.length > 1 ? 's' : ''}` : 'Ask for a redo', disabled: !redo.length, onClick: () => {
