@@ -639,6 +639,8 @@ function CardA({ s, onCollapse, startOpen }) {
     {open && s.details && <div className="details">{detailsOf(s, done)}</div>}
     {s.footer}
     {done && !s.hideStatus && <Outcome d={s.done} />}{/* the outcome takes the action bar's place, at the foot of the card */}
+    {done && s.overrides?.length > 0 && <div className="polls" role="group" aria-label={`Override Alvy for ${s.who}`}>
+      {s.overrides.map((c, i, a) => <ChatPollOption key={c.value} position={i === a.length - 1 ? 'bottom' : 'middle'} onClick={() => s.onChoose(c.value)}>{c.label}</ChatPollOption>)}</div>}
     {!done && s.confirm && <div className="bar">{s.confirm}</div>}
     {!done && !s.confirm && s.choices?.length > 0 && <div className="polls" role="group" aria-label={`Actions for ${s.who}`}>
       {s.choices.map((c, i, a) => <ChatPollOption key={c.value} position={i === a.length - 1 ? 'bottom' : 'middle'} onClick={() => s.onChoose(c.value)}>{c.label}</ChatPollOption>)}</div>}
@@ -982,10 +984,13 @@ function Onboard({ c, id, age }) {
   const decided = st === 'ok' ? { text: 'Approved by you', tone: 'ok', undo }
     : st === 'rej' ? { text: 'Rejected by you', effect: `${c.who} can't start the exam.`, tone: 'bad', undo }
     : st === 'sent' ? { text: 'Redo requested by you', effect: `Alvy asked ${c.who} to redo the ${redoNames} check. It comes back here once it's done.` } : null;
-  if (byAlvy) return <View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: true,
-    ask: 'Check-in', reason: result,
-    done: decided || (fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' }) }} />;   /* the footer says only what Alvy did; the result is already the card's second line */
-  const part = appr.length ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
+  const part = appr.length && st !== 'ok' ? `${appr.map(k => APPR.find(a => a[0] === k)[1]).join(', ')} approved` : null;
+  /* Alvy handles: a record of what Alvy did, with the one action that overrides it: Approve when Alvy asked for a redo, Ask for a redo when Alvy approved */
+  if (byAlvy) return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: true,
+    ask: 'Check-in', reason: part || result,
+    overrides: decided ? [] : fail ? [{ value: 'approve', label: 'Approve' }] : [{ value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,
+    done: decided ? (st === 'ok' ? { ...decided, effect: `Overrides Alvy's redo request. ${c.who} continues to the exam.` } : decided)
+      : fail ? { text: 'Alvy asked for a redo', auto: true } : { text: 'Approved by Alvy', auto: true, tone: 'ok' } }} /></>;   /* the footer says what Alvy did; the override sits under it */
   return <>{modal}<View s={{ who: c.who, time: c.time, onb: true, icon: 'user-tag', link, body, passive: !fail,
     ask: 'Check-in', reason: part || result,
     choices: st === 'sent' ? [] : [{ value: 'approve', label: 'Approve' }, { value: 'redo', label: 'Ask for a redo' }], onChoose: setDlg,   // was Acknowledge on the V4 card
@@ -1627,7 +1632,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build az</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build ba</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
