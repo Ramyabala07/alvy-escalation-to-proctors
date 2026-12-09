@@ -214,7 +214,7 @@
   .qtext { margin: 0; padding: 0 12px 10px; color: var(--text-primary); }   /* the candidate's words, in quotes, nothing around them */
   .swtabs { background: var(--bg-surface); border-top: 1px solid var(--border-subtle); padding: 8px 12px; flex: none; } .swtabs [role="tablist"] { display: flex; width: 100%; } .swtabs [role="tab"] { flex: 1; justify-content: center; }
   .crow2 { position: relative; overflow: hidden; flex-wrap: wrap; row-gap: 8px; }
-  .prog { display: block; flex: 0 0 100%; height: 3px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; } .acard .prog { flex: none; margin: 0 12px 6px; } .slanote { margin: 0 12px 10px; color: var(--text-subtle); } .slanote.over { color: var(--error-strong); } .prog > span { display: block; height: 100%; background: var(--interactive-primary); transition: width 1s linear; }   /* time left, draining: under the text, in the same place collapsed and expanded */
+  .prog { display: block; flex: 0 0 100%; height: 3px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; } .acard .prog { flex: none; margin: 0 12px 6px; } .slanote { margin: 0 12px 10px; color: var(--text-subtle); } .slanote.over { color: var(--error-strong); } .prog.hot > span { background: var(--error-strong); } .prog > span { display: block; height: 100%; background: var(--interactive-primary); transition: width 1s linear; }   /* time left, draining: under the text, in the same place collapsed and expanded */
   .crow2.auto { border-left: 3px solid var(--interactive-primary); } .acard.auto::before { inset: 0 auto 0 0; width: 3px; height: auto; background: var(--interactive-primary); z-index: 3; pointer-events: none; }   /* Alvy acts on its own unless you override: blue, not red */
   .ticon { width: 28px; height: 28px; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; flex: none; } .ticon.lg { width: 36px; height: 36px; }   /* what kind of request this is */
   .crow2.dim, .acard.dim { opacity: .6; transition: opacity var(--duration-fast) var(--ease-out); } .crow2.dim:hover, .crow2.dim:focus-visible, .acard.dim:hover, .acard.dim:focus-within { opacity: 1; }   /* handled or acted on: dimmed until you look at it */
@@ -580,12 +580,15 @@ const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 
 /* ---------- small pieces ---------- */
 const Tip = ({ label, children }) => <Tooltip content={label}>{children}</Tooltip>;
 const AlvyMark = () => <span className="alvy-mark" aria-hidden="true"><Icon name="sparkle-solid" size={10} /></span>;
+const slaIsOn = m => m === 'on' || m === 'near';   // 'near' is the same SLA, started with 45 s left so the red bar and Alvy's action can be tested without waiting
+const SLA_LEFT_NEAR = 45;
+const SLA_WARN = 30;   // seconds left when the countdown turns red: the time and the bar
 const SLA = 120;   // With SLA only: seconds a proctor has to respond to a request. No SLA is defined yet; 2 min is a placeholder
 const Urg = ({ u, t }) => {
-  const ic = useContext(ItemCtx); const slaOn = useContext(Ctx).sla === 'on'; if (!u) return null;
+  const ic = useContext(ItemCtx); const slaOn = slaIsOn(useContext(Ctx).sla); if (!u) return null;
   const sla = slaOn && u.sla ? u.sla : null; const left = sla ? Math.max(0, sla - u.s) : null;
   const ms = x => mmss(Math.floor(x));   // live: requests tick every second, with an SLA down to zero, without one up from the request
-  const hot = sla ? left < 30 : u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300);
+  const hot = sla ? left < SLA_WARN : u.mode === 'left' ? u.s < 60 : (ic && 'oldest' in ic ? !!ic.oldest && u.s > 90 : u.s > 300);
   const label = sla ? (left > 0 ? `Time left to respond (${sla / 60}-min SLA)` : `Past the ${sla / 60}-min SLA. Alvy takes the action.`) : u.mode === 'left' ? 'Time until this incident closes' : 'Waiting since the request was made';
   const mins = s => s < 60 ? '<1 min' : `${Math.floor(s / 60)} min`;
   const text = sla ? (left > 0 ? `${ms(left)} left` : `Overdue ${ms(u.s - sla)}`) : u.mode === 'left' ? `Closes in ${mins(u.s)}` : `Waiting ${ms(u.s)}`;   // says what it counts
@@ -640,8 +643,8 @@ function CardA({ s, onCollapse, startOpen }) {
       <div className="t"><h3 className="l1 ask one" title={s.ask}>{s.ask}</h3>
         <div className="meta p3">{ui.thread === s.who ? <span className="l2">{s.who}</span> : <Tip label={`Open chat with ${s.who}`}><button className="idlink l2 idgo" onClick={() => ui.openThread(s.who)}>{s.who}<Icon name="chevron-right" size={12} /></button></Tip>}</div>{line3(s) && <span className="p3 rsn one" title={line3(s)}>{line3(s)}</span>}</div></div>
     {s.quote && <p className="p2 qtext">{`“${s.quote.text}”`}</p>}
-    {s.progress != null && !done && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
-    {cx.sla === 'on' && s.urgency?.sla && !done && <p className={'p3 slanote' + (s.urgency.s >= s.urgency.sla ? ' over' : '')}>{s.urgency.s < s.urgency.sla
+    {s.progress != null && !done && <span className={'prog' + (slaIsOn(cx.sla) && s.urgency?.sla && s.urgency.sla - s.urgency.s < SLA_WARN ? ' hot' : '')} aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
+    {slaIsOn(cx.sla) && s.urgency?.sla && !done && <p className={'p3 slanote' + (s.urgency.s >= s.urgency.sla ? ' over' : '')}>{s.urgency.s < s.urgency.sla
       ? `Respond within ${s.urgency.sla / 60} min of the request. After that Alvy applies the SOP and acts for you. You can still override it.`
       : `Time's up. Alvy is acting on this request.`}</p>}{/* With SLA: why the countdown is there and what happens when it runs out: Alvy takes the action */}
     {s.story && (!done || open) && <p className="p3 story">{s.story}</p>}
@@ -692,12 +695,13 @@ function BubbleB({ s, onCollapse, startOpen }) {
 const line3 = s => [s.reason || s.rowReason, s.rowNote].filter(Boolean).join(' · ');
 /* A one-line row for a card that is waiting its turn in a lane. Tapping it opens the full card. */
 function CardRow({ s, onOpen }) {
+  const slaOn = slaIsOn(useContext(Ctx).sla);
   const esc = false;   // no red edge on any row, requests included
   return (<button className={'crow2' + (esc ? ' attn' : '') + (s.auto ? ' auto' : '') + (s.dim ? ' dim' : '') + (s.done ? ' done' : '')} onClick={onOpen} aria-label={`${s.ask} ${s.who}. ${line3(s)}. Open`}>
     {s.icon ? <span className="ticon"><Icon name={s.icon} size={s.icon === 'pause' ? 12 : 16} /></span> : <Avatar size="xs" src={av(s.who)} name={s.who} />}
     <span className="cx"><span className="l2 rt" title={s.ask}><span className="tt">{s.ask}</span></span><span className="p3 pv1">{s.who}</span>{line3(s) && <span className="p3 pv1" title={line3(s)}>{line3(s)}</span>}</span>
     <span className="cr">{s.rowChip && <Chip color="blue">{s.rowChip}</Chip>}{s.urgency ? <Urg u={s.urgency} t={s.time} /> : <span className="p3 ctime">{s.time}</span>}</span>
-    {s.progress != null && <span className="prog" aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
+    {s.progress != null && <span className={'prog' + (slaOn && s.urgency?.sla && s.urgency.sla - s.urgency.s < SLA_WARN ? ' hot' : '')} aria-hidden="true"><span style={{ width: `${Math.max(0, s.progress) * 100}%` }} /></span>}
   </button>);
 }
 /* A finished card that has settled into its queue's Resolved pile: one line, who did what and when; opens to the evidence, read-only. */
@@ -766,8 +770,9 @@ const ACT_TONE = { yes: 'ok', ok: 'ok', ov: 'ok', suspend: 'bad' };
 const DETAIL_URL = 'https://www.figma.com/design/e5HcOvybV07f8qIoZLgzU1/V8-%7C-Monitoring-Dashboard?node-id=4871-27132&t=1Sisk3aVnI8R4gFK-1';   // the detailed view, where the full review happens
 const ACTIONS = { suspension: [{ value: 'assist', label: 'Assist' }, { value: 'warn', label: 'Warn' }, { value: 'suspend', label: 'Suspend exam' }, { value: 'decline', label: 'Decline' }] };   /* a suspension request: the softer steps first (Assist, Warn), then Suspend exam, then Decline */   /* candidate request cards take Approve / Decline; a suspension request says what it does */
 /* Planned: skipping an onboarding check needs the proctor's approval. */
-function Skip({ id, age }) {
-  const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
+function Skip({ id, age: age0 }) {
+  const age = useContext(Ctx).sla === 'near' ? age0 + SLA - SLA_LEFT_NEAR : age0;   // SLA nearing the end (prototype control)
+  const plan = useContext(Ctx).plan; const slaOn = slaIsOn(useContext(Ctx).sla); const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, 'C15820', 'open', st === 'open');
   useEffect(() => { if (slaOn && st === 'open' && age >= SLA) { setSt('sla'); setDt(now); } }, [slaOn, age, st]);   // With SLA: when the time is up Alvy takes the action itself
   return <View s={{ who: 'C15820', time: '11:16 AM', req: true, icon: 'user-tag', quote: { author: 'C15820', text: 'My room is too small for a 360° scan. Can I skip it?' }, ask: 'Skip room scan', reason: 'Onboarding check',
@@ -1026,8 +1031,9 @@ const REQ = {
   accommodation: { who: 'C15830', time: '10:22 AM', at: 622, text: 'My screen reader is slow on the coding section. Can I get extra time?', ask: 'Extra time request · 15 min', reason: 'New accommodation', summary: 'No approved accommodations',
     kv: [['Approved accommodations', 'None'], ['Asking for', '15 min'], ['Time left', '22 min']], yes: 'Add 15 min', fx: '15 minutes added. C15830 now has 37 minutes left.' },
 };
-function Request({ k, id, age }) {
-  const plan = useContext(Ctx).plan; const slaOn = useContext(Ctx).sla === 'on'; const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
+function Request({ k, id, age: age0 }) {
+  const age = useContext(Ctx).sla === 'near' ? age0 + SLA - SLA_LEFT_NEAR : age0;   // SLA nearing the end (prototype control)
+  const plan = useContext(Ctx).plan; const slaOn = slaIsOn(useContext(Ctx).sla); const d = REQ[k]; const now = useNow(); const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0);
   usePending(id, d.who, 'open', st === 'open');
   useEffect(() => { if (slaOn && st === 'open' && age >= SLA) { setSt('sla'); setDt(now); } }, [slaOn, age, st]);   // With SLA: when the time is up Alvy takes the action itself
   return <View s={{
@@ -1638,8 +1644,8 @@ function ProtoControls({ chatSwitch, setChatSwitch, sla, setSla, acts, setActs, 
     <div className="ctl-sec"><div className="ctl-field"><span className="l2">Chat switch</span>
       <Tabs variant="primary" value={chatSwitch} onValueChange={setChatSwitch}><TabList aria-label="How to switch between the global chat and candidate chats"><Tab value="icons">Icons</Tab><Tab value="tabs">Two tabs</Tab></TabList></Tabs></div>
       <div className="ctl-field"><span className="l2">Request timer</span>
-      <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Timer on candidate requests"><Tab value="none">Off</Tab><Tab value="wait">Waiting time</Tab><Tab value="on">With SLA</Tab></TabList></Tabs>
-      <span className="p3 muted">Off: requests show when they came in. Waiting time counts up from the request. No SLA is defined yet; With SLA uses 2 minutes as a placeholder, and when it runs out Alvy takes the action.</span></div>
+      <Tabs variant="primary" value={sla} onValueChange={setSla}><TabList aria-label="Timer on candidate requests"><Tab value="none">Off</Tab><Tab value="wait">Waiting time</Tab><Tab value="on">With SLA</Tab><Tab value="near">SLA nearing the end</Tab></TabList></Tabs>
+      <span className="p3 muted">Off: requests show when they came in. Waiting time counts up from the request. No SLA is defined yet; With SLA uses 2 minutes as a placeholder, and when it runs out Alvy takes the action. SLA nearing the end starts each request with 45 seconds left, to see the red bar and Alvy's action without waiting.</span></div>
       <div className="ctl-field"><span className="l2">Activity lines in chat</span>
       <Tabs variant="primary" value={acts} onValueChange={setActs}><TabList aria-label="Show detections and Alvy's actions as lines in the chat"><Tab value="off">Hidden</Tab><Tab value="on">Shown</Tab></TabList></Tabs>
       <span className="p3 muted">Hidden: the chat shows only cards, incidents and messages from Alvy, candidates and you. Shown adds a line for each detection, incident and Alvy action.</span></div>
@@ -1653,7 +1659,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bf</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bg</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1886,7 +1892,7 @@ function FloatFab({ onOpen, inset }) {
 }
 function App() {
   const [chatSwitch, setChatSwitch] = useState(() => new URLSearchParams(location.search).get('switch') === 'tabs' ? 'tabs' : 'icons');   // icons = the existing header icon; tabs = option A, two labelled tabs
-  const [sla, setSla] = useState(() => ({ on: 'on', wait: 'wait' })[new URLSearchParams(location.search).get('sla')] || 'none');   // request timer: none (default) / waiting time / with SLA
+  const [sla, setSla] = useState(() => ({ on: 'on', wait: 'wait', near: 'near' })[new URLSearchParams(location.search).get('sla')] || 'none');   // request timer: none (default) / waiting time / with SLA
   const [acts, setActs] = useState(() => new URLSearchParams(location.search).get('activity') === 'on' ? 'on' : 'off');   // activity lines (detections, incidents opened, Alvy actions) in the chat: hidden by default
   const [plan, setPlanState] = useState(() => new URLSearchParams(location.search).get('plan') === 'planned' ? 'planned' : 'today');   // Today = what exists; Planned = scenarios under discussion
   const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState(() => new URLSearchParams(location.search).get('template') === 'alvy' ? 'alvy' : 'proctor');   // opens on Proctor approves; ?template=alvy shows Human on escalation   // the in-prototype controls are gone: ?template=alvy shows Human on escalation
