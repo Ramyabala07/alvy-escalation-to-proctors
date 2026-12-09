@@ -790,14 +790,16 @@ const SUS = {
   idv: { who: 'C15833', head: '3rd failed ID check', time: '11:20 AM', at: 680, wait0: 5, reason: '3rd failed ID check · SOP limit', idv: true, label: 'ID check', times: ['10:58', '11:09', '11:20'], icon: 'user-tag', sum: '41% face match', story: 'Alvy asked for a retry at 10:58 and warned at 11:09. The face still did not match at 11:20.', vals: ['58% match · Alvy asked to retry', '52% match · Alvy warned · Incident 1', '41% match · Incident 2'] },
 };
 function Suspension({ k, id, age }) {
-  const d = SUS[k]; const now = useNow(); const v = useContext(Ctx).variant;
+  const d = SUS[k]; const now = useNow(); const v = useContext(Ctx).variant; const openFocus = useContext(Ctx).openFocus;
   const [st, setSt] = useS(id + '.st', 'open'); const [, setDt] = useS(id + '.dt', 0); const [sel, setSel] = useState(null); const [clipIt, setClipIt] = useState(null);
   usePending(id, d.who, 'urgent', st === 'open');
   const items = d.idv ? null : d.times.map((tm, i) => ({ still: d.screens ? `${M}scr-${i + 1}.jpg` : `${M}${d.ev}-${i + 1}.jpg`, clip: d.screens ? null : `${M}${d.ev}-${i + 1}.webp`, label: d.label, ord: ORD[i], time: tm, alt: `${d.who}: ${d.label} at ${tm}` }));
   const cur = sel ?? d.times.length - 1;
   return <View s={{
     who: d.who, time: d.time, icon: d.icon, ask: 'Suspension request', rowReason: d.head, rowNote: 'SOP limit reached',   /* no timer: only candidate requests carry one */
-    story: `${d.head}. ${d.sum}. ${d.story}`, link: { label: 'Open detailed view', who: d.who },   // the evidence lives in the detailed view
+    eventsOpen: true,   /* the detections that reached the limit, one row each; a row opens that event in the detailed view. Only Suspend exam or Decline here: no dismiss on a suspension request */
+    details: () => d.times.map((tm, i) => <div key={tm} className="r" onClick={() => openFocus(d.who, null, clk(tm))}>
+      <button className="rbtn" aria-label={`Open ${d.label} ${ORD[i]} at ${tm} in the detailed view`}><Row icon={d.icon} l={`${d.label} · ${ORD[i]}`} v={d.vals[i]} tm={tm} /></button></div>),
     tess: (SELF) => <>
       <ChatAlert from="agent" author="Alvy (AI)" avatar={ALVY_AV} time={d.time} title={d.head}
         images={items ? items.slice(-2).map(it => ({ src: it.still, alt: it.alt, onOpen: () => setClipIt(it) })) : [{ src: `${M}id-two2.jpg`, alt: 'ID on file' }, { src: `${M}live-table.jpg`, alt: 'Live capture now' }]}>{d.story}</ChatAlert>
@@ -1646,7 +1648,7 @@ function Controls({ onb, setOnb, nav, setNav, variant, setVariant, on, setOn, on
   const allOn = UC.every(([k]) => on[k]); const noneOn = UC.every(([k]) => !on[k]);
   const n = k => ITEMS.filter(i => i.uc === k).length;
   return (<section className="ctl" aria-label="Prototype controls">
-    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bc</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
+    <header className="ctl-head"><h2 className="h5">Prototype controls <span className="p3 muted">· V5 · build bd</span></h2><Tip label="Close"><IconButton size={20} icon="xmark-regular" aria-label="Close controls" onClick={onClose} /></Tip></header>
     <div className="ctl-sec">
       <div className="ctl-title"><span className="l2">Session</span><span className="p3 meta">{fmtT(clockSec(sim) / 60)}</span></div>
       <div className="ctl-play">
@@ -1881,7 +1883,7 @@ function App() {
   const [sla, setSla] = useState(() => ({ on: 'on', wait: 'wait' })[new URLSearchParams(location.search).get('sla')] || 'none');   // request timer: none (default) / waiting time / with SLA
   const [acts, setActs] = useState(() => new URLSearchParams(location.search).get('activity') === 'on' ? 'on' : 'off');   // activity lines (detections, incidents opened, Alvy actions) in the chat: hidden by default
   const [plan, setPlanState] = useState(() => new URLSearchParams(location.search).get('plan') === 'planned' ? 'planned' : 'today');   // Today = what exists; Planned = scenarios under discussion
-  const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState(() => new URLSearchParams(location.search).get('template') === 'proctor' ? 'proctor' : 'alvy');   // and on Human on escalation   // the in-prototype controls are gone: ?template=alvy shows Human on escalation
+  const [variant, setVariant] = useState('card'); const [nav, setNav] = useState('d'); const [gtab, setGtab] = useState('todo'); const [onb, setOnb] = useState(() => new URLSearchParams(location.search).get('template') === 'alvy' ? 'alvy' : 'proctor');   // opens on Proctor approves; ?template=alvy shows Human on escalation   // the in-prototype controls are gone: ?template=alvy shows Human on escalation
   const [on, setOn] = useState(() => Object.fromEntries(UC.map(([k]) => [k, true])));
   const [epoch, setEpoch] = useState(0);
   const [sim, setSim] = useState(0); const [playing, setPlaying] = useState(true); const [speed, setSpeed] = useState(4);   // 4× is the only speed now
